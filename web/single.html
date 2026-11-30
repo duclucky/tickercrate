@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Single packs | TickerCrate</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/single.js"></script>
+</head>
+<body>
+<header class="site"><div class="shell head">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>TickerCrate</a>
+  <nav aria-label="Views"><a class="single-mode-link" href="/">Trade</a><a class="single-mode-link" href="/single" aria-current="page">Single packs</a><a class="single-mode-link" href="/?view=create">Create</a></nav>
+  <p class="network" id="single-network">Loading</p>
+</div></header>
+<main class="shell" id="single-app">
+  <div class="single-hero market-heading">
+    <div class="hero-copy"><h1>Single stock packs</h1><p>Buy one pack as inventory is available. Your draw starts after you pay.</p></div>
+  </div>
+  <div class="listing-heading single-wallet-bar">
+    <button id="single-toggle-create" type="button" class="secondary" aria-controls="single-form" aria-expanded="false" hidden>List a pool</button>
+    <button id="single-connect" type="button" class="secondary" hidden>Connect wallet</button>
+    <label id="demo-control" hidden>Demo wallet <select id="single-actor"><option value="0">Sponsor</option><option value="1">Buyer 1</option><option value="2">Buyer 2</option></select></label>
+  </div>
+  <p role="status" id="single-status"></p>
+  <p id="single-freshness" class="snapshot-warning" role="status" hidden></p>
+  <div class="single-grid">
+    <section class="panel" aria-labelledby="single-pool-title">
+      <h2 id="single-pool-title">Browse pools and orders</h2>
+      <label>Pool <select id="single-pool"></select></label>
+      <div id="single-round">
+        <div id="single-overview"></div>
+        <div id="single-orders" hidden>
+          <h3>Your openings</h3>
+          <div id="single-order-list"></div>
+          <p id="single-empty-orders">Open a pack to see your order here.</p>
+        </div>
+        <div id="single-inventory"></div>
+      </div>
+    </section>
+    <form class="panel" id="single-form" novalidate aria-labelledby="single-create-title">
+      <h2 id="single-create-title">List single packs</h2>
+      <section class="listing-template" id="single-template" hidden>
+        <label for="single-template-choice">Basket template</label>
+        <div class="template-controls"><select id="single-template-choice"><option value="">Choose a template</option></select><button type="button" class="secondary">Apply template</button></div>
+        <small>Replaces the baskets and refreshes the suggested price and sales plan.</small>
+        <small role="status"></small>
+        <p id="single-starter-quote" class="starter-quote" hidden></p>
+      </section>
+      <div class="listing-fields">
+        <label id="single-adapter-field">VRF adapter <input id="single-adapter" spellcheck="false"></label>
+        <label>Price per pack (USDC) <input id="single-price" inputmode="decimal"></label>
+        <label>Profit target per pack (USDC) <input id="single-target" inputmode="decimal"></label>
+        <label>Sale cost per pack (USDC) <input id="single-fees" inputmode="decimal" value="0"></label>
+        <label>Pool setup cost (USDC) <input id="single-setup" inputmode="decimal" value="0"></label>
+        <label>Planned sales for setup recovery <input id="single-planned-sales" type="number" min="1" max="100"></label>
+        <label>Stress-test price drop (%) <input id="single-drop" inputmode="decimal" value="20"></label>
+      </div>
+      <div class="listing-heading single-groups-header"><h3 id="single-baskets-title">Baskets and bids</h3><button id="single-add" type="button" class="secondary">Add basket group</button></div>
+      <div id="single-groups"></div>
+      <small id="single-cost-note" hidden></small>
+      <div id="single-costs"></div>
+      <div id="single-quote" aria-live="polite"></div>
+      <button id="single-apply-price" type="button" class="secondary" hidden>Use suggested price</button>
+      <button id="single-list" type="submit" class="primary">Review pool</button>
+    </form>
+  </div>
+  <dialog id="single-review" aria-labelledby="single-review-title">
+    <h2 id="single-review-title">Review pool</h2>
+    <div id="single-review-details"></div>
+    <div class="actions"><button type="button" id="single-back" class="secondary">Back to editing</button>
+      <button type="button" id="single-confirm" class="primary">Fund and open</button></div>
+  </dialog>
+</main>
+</body>
+</html>

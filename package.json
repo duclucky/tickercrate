@@ -1,0 +1,25 @@
+{
+  "name": "base-group-packs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "start:sepolia": "node src/server.mjs --sepolia",
+    "settle:sepolia": "node src/run-settlement.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:contracts": "forge test --root contracts -vv"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "viem": "2.58.8",
+    "web-push": "4.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@uniswap/swap-router-contracts": "1.1.0",
+    "@uniswap/v3-core": "1.0.0",
+    "@uniswap/v3-periphery": "1.0.0"
+  }
+}

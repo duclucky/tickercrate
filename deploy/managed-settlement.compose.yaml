@@ -1,0 +1,25 @@
+services:
+  managed-settlement:
+    image: tickercrate:base-sepolia
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [node, src/run-settlement.mjs]
+    env_file: app.env
+    environment:
+      PACKS_SETTLEMENT_MODE: sign
+      PACKS_SETTLEMENT_KEY_FILE: /run/tickercrate-settlement/key
+      PACKS_SETTLEMENT_DB: /var/lib/tickercrate-settlement/settlement.sqlite
+    volumes:
+      - ./managed-settlement-key:/run/tickercrate-settlement:ro
+      - ./managed-settlement-state:/var/lib/tickercrate-settlement
+    depends_on:
+      web:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "3"

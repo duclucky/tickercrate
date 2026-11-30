@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1020">
+  <title>TickerCrate — Stock packs on Base</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <header class="site"><div class="shell head">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>TickerCrate</a>
+    <nav aria-label="Views"><button id="buyer-tab" type="button" aria-pressed="true">Trade</button><a id="single-mode-link" class="single-mode-link" href="/single" hidden>Single packs</a><button id="sponsor-tab" type="button" aria-pressed="false">Create</button><button type="button" id="connect" class="secondary" hidden>Connect wallet</button></nav>
+    <span id="network" class="network">Local EVM · Test assets</span>
+  </div></header>
+  <main id="main" class="shell">
+    <p id="status" role="status" aria-live="polite">Loading campaigns…</p>
+    <p id="market-freshness" class="snapshot-warning" role="status" hidden></p>
+    <section id="buyer-view" class="pack-terminal">
+      <section id="market" aria-labelledby="market-title">
+        <header class="market-heading">
+          <div class="hero-copy">
+            <h1 id="market-title">Group stock packs</h1>
+            <p>Join a round at a fixed price. When it fills, each wallet draws one stock basket.</p>
+          </div>
+        </header>
+        <div class="market-selection">
+          <div id="rounds" aria-label="Campaigns"></div>
+          <div class="round-utilities">
+            <a id="series-link" class="secondary" hidden>View series</a>
+            <button id="round-notice" type="button" class="secondary" hidden>Notify me when the pack opens</button>
+          </div>
+        </div>
+        <div class="market-grid">
+          <section id="inventory" class="panel" aria-labelledby="inventory-title">
+            <div class="inventory-heading">
+              <div><h2 id="inventory-title">Pack shelf</h2><p class="muted">Browse the baskets this round can draw.</p></div>
+              <div class="inventory-controls">
+                <div id="inventory-filters" aria-label="Filter inventory" role="group">
+                  <button type="button" data-inventory-filter="all" aria-pressed="true">All lots</button>
+                  <button type="button" data-inventory-filter="single" aria-pressed="false">Single stock</button>
+                  <button type="button" data-inventory-filter="basket" aria-pressed="false">Baskets</button>
+                </div>
+                <div class="segmented" aria-label="Inventory view" role="group">
+                  <button type="button" data-inventory-view="slots" aria-pressed="true">Shelf</button>
+                  <button type="button" data-inventory-view="cards" aria-pressed="false">Cards</button>
+                  <button type="button" data-inventory-view="table" aria-pressed="false">Table</button>
+                </div>
+              </div>
+            </div>
+            <a id="round-jump" href="#round-card" class="secondary" hidden></a>
+            <div id="shelf-window" class="shelf-window" role="region" aria-labelledby="inventory-title" aria-describedby="shelf-instructions" tabindex="0">
+              <div id="inventory-results"></div>
+            </div>
+            <div class="shelf-tools">
+              <div><span id="shelf-count" aria-live="polite"></span><span id="shelf-instructions" class="shelf-instructions">Drag to browse · Arrow keys move between cards</span></div>
+              <div class="shelf-zoom" role="group" aria-label="Card size">
+                <button type="button" class="secondary" id="zoom-out" aria-label="Show smaller cards">−</button>
+                <output id="zoom-level" aria-label="Current card size">100%</output>
+                <button type="button" class="secondary" id="zoom-in" aria-label="Show larger cards">+</button>
+              </div>
+            </div>
+          </section>
+          <aside class="terminal-side" aria-label="Round controls">
+            <div class="purchase-panel">
+              <section id="round-card" aria-label="Selected campaign">
+                <div id="round-overview"></div>
+                <div id="round-opening" class="pack-opening" hidden></div>
+                <div id="round-settlement"></div>
+              </section>
+              <div class="wallet">
+                <label id="wallet-label" for="wallet">Demo wallet</label><select id="wallet"></select>
+                <small id="balance"></small>
+              </div>
+            </div>
+          </aside>
+          <section id="odds-rack" class="panel" aria-labelledby="odds-title">
+            <div class="rack-heading"><h2 id="odds-title">Draw odds</h2></div>
+            <div id="odds-results"></div>
+          </section>
+        </div>
+        <dl id="terminal-status" class="terminal-status" aria-label="Round status strip" hidden></dl>
+      </section>
+      <details id="wallet-packs" class="panel" hidden>
+        <summary>My packs</summary>
+        <ul id="wallet-pack-list"></ul>
+        <p id="wallet-pack-message" role="status"></p>
+        <button id="wallet-pack-more" type="button" class="secondary" hidden>Load more</button>
+      </details>
+    </section>
+    <section id="sponsor-view" class="create-page" hidden>
+      <div class="introduction">
+        <div><h1>Create a round</h1><p>Build the baskets, set the entry price and review your exposure before funding.</p></div>
+        <button type="button" id="connect-sponsor" class="secondary" hidden>Connect sponsor wallet</button>
+      </div>
+      <section class="panel" id="series-tools" aria-label="Pack series" hidden>
+        <div class="listing-fields">
+          <label>Series <select id="series-select"></select></label>
+          <label>New series name <input id="series-name" maxlength="64"></label>
+          <button type="button" id="series-create" class="secondary">Create series</button>
+        </div>
+        <div class="listing-fields">
+          <label>VRF adapter <input id="series-adapter" spellcheck="false"></label>
+          <label>Close date and time <input id="series-cutoff" type="datetime-local"></label>
+          <label><input id="series-reduced" type="checkbox" checked> Reserve only the largest assignable bids</label>
+          <button type="button" id="series-recipe" class="secondary">Load last recipe</button>
+          <button type="button" id="series-existing" class="secondary">Open an existing draft</button>
+        </div>
+      </section>
+      <form id="draft" class="create-workspace" novalidate>
+        <div class="create-source">
+          <section class="listing-template" id="group-template" hidden>
+            <label for="group-template-choice">Basket template</label>
+            <div class="template-controls"><select id="group-template-choice"><option value="">Choose a template</option></select><button type="button" class="secondary">Apply template</button></div>
+            <small>Replaces the baskets and refreshes the suggested price and threshold.</small>
+            <small role="status"></small>
+            <p id="group-starter-quote" class="starter-quote" hidden></p>
+          </section>
+          <label for="active-lot">Lot group</label>
+          <div><select id="active-lot"></select><button type="button" id="add-lot" class="secondary">Add lot group</button></div>
+          <p id="listing-source" class="muted"></p>
+        </div>
+        <section class="card-stage" aria-label="Lot preview">
+          <div id="lot-preview">
+            <div class="preview-identity"><p id="preview-kind"></p><p id="preview-tickers"></p></div>
+            <div class="preview-position"><p id="preview-shares"></p><p id="preview-count"></p></div>
+            <dl class="preview-metrics"><dt>Fixed buyback</dt><dd id="preview-bid"></dd><dt>Draw odds per wallet</dt><dd id="preview-odds"></dd></dl>
+          </div>
+        </section>
+        <section class="create-inventory" aria-label="Selected lot quantities and bid">
+          <div id="lot-groups"></div>
+        </section>
+        <section class="create-terms" aria-labelledby="terms-title">
+          <div class="listing-heading"><h2 id="terms-title">Round terms</h2><button type="button" id="reset-suggestions" class="secondary">Reset suggestions</button></div>
+          <div class="listing-fields">
+            <label>Wallet threshold<input id="threshold" type="number" min="2" max="100" data-suggested></label>
+            <label>Commit price (USDC)<input id="price" inputmode="decimal" data-suggested></label>
+            <label>Reserve budget (USDC)<input id="budget" inputmode="decimal" data-suggested></label>
+          </div>
+          <details class="create-pricing">
+            <summary id="group-pricing-title">Stock prices, fees and suggested bids</summary>
+            <div id="asset-terms"></div>
+            <div class="listing-fields">
+              <label>Round fees (USDC)<input id="listing-fees" inputmode="decimal"></label>
+              <label>Target profit (USDC)<input id="listing-target" inputmode="decimal" data-suggested></label>
+              <label>Suggested bid (%)<input id="listing-bid-rate" inputmode="decimal"></label>
+              <label>Underfill price drop (%)<input id="listing-risk-drop" inputmode="decimal" value="20"></label>
+              <label>Underfill costs (USDC)<input id="listing-underfill-fees" inputmode="decimal"></label>
+            </div>
+            <p class="muted" id="group-pricing-hint">Suggestions use your entered costs and bids. The buyback reserve follows the selected campaign’s funding policy.</p>
+          </details>
+        </section>
+        <aside class="panel listing-quote" aria-label="Listing preview">
+          <h2>Round preview</h2>
+          <div id="estimate" aria-live="polite"></div>
+          <button type="button" id="apply-profitable-price" class="secondary" hidden>Use suggested price</button>
+          <p id="listing-hint" class="muted" hidden></p>
+          <button type="button" id="use-draft-terms" class="secondary" hidden>Use selected draft terms</button>
+        </aside>
+        <div class="create-submit">
+          <p class="muted" id="listing-funding-hint">Review all lots and the USDC reserve before funding.</p>
+          <p id="listing-route-status" role="status" hidden></p>
+          <button type="submit" id="review-draft" class="primary" disabled>Review listing <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+      <details class="create-ledger" open>
+        <summary>Campaign ledger</summary>
+        <section id="ledger" class="panel sponsor-ledger" aria-label="Selected round balances"></section>
+      </details>
+    </section>
+    <dialog class="lot-inspector" id="lot-inspector" aria-labelledby="lot-inspector-title">
+      <div class="lot-inspector-panel" id="lot-inspector-panel">
+        <button type="button" class="lot-inspector-close" id="lot-inspector-close" aria-label="Close pack details" autofocus>×</button>
+        <div id="lot-inspector-details"></div>
+      </div>
+    </dialog>
+    <dialog id="listing-review" aria-labelledby="review-title">
+      <h2 id="review-title">Review listing</h2>
+      <div id="review-details"></div>
+      <div class="actions">
+        <button type="button" id="edit-listing" class="secondary">Back to editing</button>
+        <button type="button" id="confirm-listing" class="primary">Fund and list test round</button>
+      </div>
+    </dialog>
+    <aside id="receipt" hidden aria-label="Latest transaction"></aside>
+    <footer id="environment">Local rehearsal · Simulated stock, USDC and randomness</footer>
+  </main>
+</body>
+</html>

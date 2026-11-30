@@ -1,0 +1,2 @@
+# Preserve the checked Solidity source bytes for Solidity metadata and verification.
+contracts/**/*.sol -text

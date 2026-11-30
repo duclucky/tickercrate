@@ -1,0 +1,117 @@
+import json
+import sys
+from datetime import datetime
+from urllib.request import Request, urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+origin, rpc, sponsor, buyer, cutoff, adapter = sys.argv[1:]
+active = sponsor
+rpc_id = 0
+
+
+def wallet_call(message):
+    global rpc_id
+    method = message["method"]
+    if method in ("eth_accounts", "eth_requestAccounts"):
+        return [active]
+    assert method in ("eth_chainId", "eth_sendTransaction")
+    rpc_id += 1
+    body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": message.get("params", [])})
+    with urlopen(Request(rpc, data=body.encode(), headers={"Content-Type": "application/json"}), timeout=10) as response:
+        result = json.load(response)
+    if "error" in result:
+        raise RuntimeError(result["error"]["message"])
+    return result["result"]
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(channel="msedge")
+    context = browser.new_context(viewport={"width": 1366, "height": 900})
+    context.expose_function("walletFixture", wallet_call)
+    context.add_init_script("window.ethereum={request:req=>window.walletFixture(req),on:()=>{}}")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(origin + "/?view=create")
+    expect(page.locator("#series-tools")).to_be_visible()
+    if not adapter:
+        expect(page.locator("#series-adapter")).to_be_hidden()
+        single = context.new_page()
+        single.goto(origin + "/single")
+        expect(single.locator("#single-toggle-create")).to_be_visible()
+        single.locator("#single-toggle-create").click()
+        expect(single.locator("#single-adapter")).to_be_hidden()
+        single.close()
+    page.locator("#series-name").fill("Browser Series <test>")
+    page.locator("#series-create").click()
+    expect(page.locator("#status")).to_contain_text("Series created", timeout=15_000)
+    series = page.locator("#series-select").input_value()
+    if adapter:
+        page.locator("#series-adapter").fill(adapter)
+    page.locator("#series-cutoff").fill(datetime.fromtimestamp(int(cutoff)).strftime("%Y-%m-%dT%H:%M"))
+    expect(page.locator('[data-amount="testAAPL"]')).to_have_value("0.01")
+    expect(page.locator("#group-starter-quote")).to_contain_text("Example")
+    page.locator("[data-count]").fill("2")
+    page.locator('[data-asset="testAAPL"] [data-cost]').fill("40")
+    page.locator("#price").fill("1")
+    page.locator("#review-draft").click()
+    page.locator("#confirm-listing").click()
+    expect(page.locator("#status")).to_contain_text("Campaign funded and open", timeout=25_000)
+    first = page.url
+    page.locator("#series-existing").click()
+    page.locator("#series-recipe").click()
+    expect(page.locator('[data-amount="testAAPL"]')).to_have_value("0.01")
+    page.locator("#price").fill("1.25")
+    page.locator("#review-draft").click()
+    page.locator("#confirm-listing").click()
+    expect(page.locator("#status")).to_contain_text("Campaign funded and open", timeout=25_000)
+    assert page.url != first
+    active = buyer
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(origin + "/?series=" + series)
+    expect(page.locator("#rounds button")).to_have_count(2)
+    expect(page.get_by_role("button", name="Commit 1.25 USDC")).to_be_visible()
+    page.get_by_role("button", name="Browser Series <test> \u00b7 1").click()
+    commit = page.get_by_role("button", name="Commit 1 USDC", exact=True)
+    expect(commit).to_be_visible()
+    outage = "**/api/round?*"
+    page.route(outage, lambda route: route.abort("internetdisconnected"))
+    expect(page.locator("#market-freshness")).to_contain_text("last confirmed block", timeout=12_000)
+    expect(commit).to_be_disabled()
+    page.unroute(outage)
+    expect(page.locator("#market-freshness")).to_be_hidden(timeout=12_000)
+    expect(commit).to_be_enabled()
+    with page.expect_request(lambda request: "/api/prepare?" in request.url) as prepared:
+        commit.click()
+    assert prepared.value.post_data_json["termsHash"].startswith("0x")
+    expect(page.locator("#round-card")).to_contain_text("Your commitment is confirmed")
+    page.reload()
+    expect(page.locator("#round-card")).to_contain_text("Your commitment is confirmed")
+    page.locator("#wallet-packs summary").click()
+    expect(page.locator("#wallet-pack-list")).to_contain_text("Browser Series <test>")
+    expect(page.locator("#wallet-pack-list")).to_contain_text("Paid 1 USDC")
+    assert not errors, errors
+    context.grant_permissions(["notifications"], origin=origin)
+    control = context.new_page()
+    session = context.new_cdp_session(control)
+    registrations = []
+    session.on("ServiceWorker.workerRegistrationUpdated", lambda payload: registrations.extend(payload["registrations"]))
+    session.send("ServiceWorker.enable")
+    page.evaluate("async () => { await navigator.serviceWorker.register('/push-worker.js'); await navigator.serviceWorker.ready; }")
+    for _ in range(20):
+        if any(registration["scopeURL"] == origin + "/" for registration in registrations):
+            break
+        control.wait_for_timeout(100)
+    registration_id = next(registration["registrationId"] for registration in registrations if registration["scopeURL"] == origin + "/")
+    campaign = page.url.split("round=")[1].split("&")[0]
+    page.close()
+    session.send("ServiceWorker.deliverPushMessage", {
+        "origin": origin, "registrationId": registration_id,
+        "data": json.dumps({"kind": "allocation", "round": campaign, "tag": "local-closed-tab"})
+    })
+    page = context.new_page()
+    page.goto(origin + "/?series=" + series)
+    page.wait_for_function("async () => (await (await navigator.serviceWorker.ready).getNotifications()).some(n => n.tag === 'local-closed-tab')")
+    browser.close()
+print("Edge verified edition and recipe flows, RPC interruption and recovery, terms-bound mobile commitment, and simulated closed-tab push.")
