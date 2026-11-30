@@ -176,13 +176,19 @@
         <div id="lot-inspector-details"></div>
       </div>
     </dialog>
-    <dialog id="listing-review" aria-labelledby="review-title">
+    <dialog id="listing-review" aria-labelledby="review-title" aria-describedby="listing-final-terms">
       <h2 id="review-title">Review listing</h2>
-      <div id="review-details"></div>
-      <div class="actions">
-        <button type="button" id="edit-listing" class="secondary">Back to editing</button>
-        <button type="button" id="confirm-listing" class="primary">Fund and list test round</button>
-      </div>
+      <div id="review-details" class="listing-review-body" role="region" aria-label="Listing details" tabindex="0"></div>
+      <footer class="listing-review-footer">
+        <section class="listing-review-terms" aria-labelledby="listing-terms-title">
+          <h3 id="listing-terms-title">Terms to publish</h3>
+          <dl id="listing-final-terms"></dl>
+        </section>
+        <div class="actions">
+          <button type="button" id="edit-listing" class="secondary">Back to editing</button>
+          <button type="button" id="confirm-listing" class="primary">Fund and list test round</button>
+        </div>
+      </footer>
     </dialog>
     <aside id="receipt" hidden aria-label="Latest transaction"></aside>
     <footer id="environment">Local rehearsal · Simulated stock, USDC and randomness</footer>

@@ -563,6 +563,25 @@ html:has(.lot-inspector[open]) { overflow: hidden; }
   .lot-inspector .lot-detail-metrics { margin-block: 7px; }
 }
 #review-details h3 { margin-block: 10px 5px; }
+#listing-review[open] {
+  display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 12px;
+  width: min(640px,calc(100vw - 26px)); overflow: hidden;
+}
+.listing-review-body { min-height: 0; overflow: auto; padding-inline-end: 8px; scrollbar-gutter: stable; }
+.listing-review-body > dl { margin: 0; }
+.listing-review-suggestions { margin-top: 10px; border-top: 1px solid var(--line); }
+.listing-review-suggestions > summary { padding-block: 10px; font-size: .83rem; font-weight: 680; color: var(--blue); }
+.listing-review-suggestions > dl { padding-block: 6px; }
+.listing-review-footer { border-top: 1px solid var(--line); padding-top: 12px; }
+.listing-review-terms { background: var(--accent-wash); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.listing-review-terms h3 { font-size: .9rem; font-weight: 750; }
+.listing-review-terms dl {
+  grid-template-columns: repeat(3,minmax(0,1fr)); column-gap: 8px;
+  margin: 8px 0 0; align-items: start;
+}
+.listing-review-terms dt { font-size: .76rem; }
+.listing-review-terms dd { text-align: start; color: var(--accent); font-size: .95rem; font-weight: 750; }
+.listing-review-footer button { min-height: 44px; }
 .field-with-help { min-width: 0; display: grid; gap: 3px; }
 .field-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; }
 button.field-help-button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; min-height: 24px;

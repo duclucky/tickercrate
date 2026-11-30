@@ -30,6 +30,36 @@ with sync_playwright() as playwright:
     expect(review).to_contain_text("verified Uniswap v3 route to USDC")
     review.get_by_role("button", name="Back to editing").click()
 
+    page.locator("#threshold").fill("5")
+    page.locator("#price").fill("9.25")
+    page.get_by_role("button", name="Review listing").click()
+    actual = review.get_by_role("region", name="Terms to publish")
+    expect(actual).to_contain_text("9.25 USDC")
+    expect(actual).to_contain_text("5 wallets")
+    advice = review.get_by_text("Pricing estimates and suggested settings", exact=True)
+    suggested = review.get_by_text("Suggested wallet threshold", exact=True)
+    expect(suggested).to_be_hidden()
+    advice.click()
+    expect(suggested).to_be_visible()
+    expect(advice.locator("..").get_by_text("6 wallets", exact=True)).to_be_visible()
+    confirm = review.get_by_role("button", name="Fund and list test round")
+    for width, height in ((320, 568), (390, 844), (1440, 900)):
+        page.set_viewport_size({"width": width, "height": height})
+        expect(actual).to_be_in_viewport(ratio=1)
+        expect(confirm).to_be_in_viewport(ratio=1)
+        assert review.evaluate("dialog => dialog.scrollWidth === dialog.clientWidth")
+    page.set_viewport_size({"width": 390, "height": 844})
+    previous = {row["id"] for row in page.request.get(origin + "/api/rounds").json()["rounds"]}
+    confirm.click()
+    expect(review).to_be_hidden()
+    expect(page.locator("#status")).to_contain_text("Campaign funded and open.")
+    expected = next(round for round in page.request.get(origin + "/api/rounds").json()["rounds"]
+                    if round["id"] not in previous)
+    funded = page.request.get(origin + "/api/round?id=" + expected["id"]).json()
+    assert funded["status"] == "Open"
+    assert funded["threshold"] == 5
+    assert funded["price"] == "9.25"
+
     page.goto(origin + "/single?view=create")
     page.locator("#single-actor").select_option("0")
     single_template = page.locator("#single-template")
@@ -49,4 +79,4 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("dialog", name="Review pool")).to_contain_text("0.1528 USDC")
     assert not errors, errors
 
-print("Edge verified Group and Single templates, pricing changes, route checks, and mobile width.")
+print("Edge verified Group publishing terms on mobile and desktop, Single templates, and route checks.")

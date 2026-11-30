@@ -298,9 +298,9 @@ export function mountListingEditor({assets,testnet,availability,onList,dexOnly=f
       row.querySelector('[data-remove]').disabled=busy||rows.length===1;
     });
   }
-  function summary(quote) {
-    return '<dl><dt>Commit per wallet</dt><dd>'+cash(quote.price)+'</dd>'+
-      '<dt>Lots / wallet threshold</dt><dd>'+quote.lotCount+' / '+quote.threshold+'</dd>'+
+  function summary(quote,{showTerms=true}={}) {
+    return '<dl>'+(showTerms?'<dt>Commit per wallet</dt><dd>'+cash(quote.price)+'</dd>'+
+      '<dt>Lots / wallet threshold</dt><dd>'+quote.lotCount+' / '+quote.threshold+'</dd>':'')+
       (dexOnly?'':'<dt>USDC to escrow</dt><dd>'+cash(quote.reserve)+'</dd>')+
       (quote.reserveSavings==='0'?'':'<dt>Reserve saved</dt><dd>'+cash(quote.reserveSavings)+'</dd>')+
       '<dt>Gross proceeds if filled</dt><dd>'+cash(quote.gross)+'</dd>'+
@@ -313,7 +313,7 @@ export function mountListingEditor({assets,testnet,availability,onList,dexOnly=f
       (quote.referenceAverage===null?'':'<dt>Average stock reference*</dt><dd>'+cash(quote.referenceAverage)+'</dd>')+
       '</dl>';
   }
-  function guidance(quote) {
+  function guidance(quote,{collapseSuggestions=false}={}) {
     const shortfall=quote.profitShortfall!=='0';
     const additional=quote.additionalWalletsToTarget;
     const risk=quote.underfill;
@@ -321,14 +321,18 @@ export function mountListingEditor({assets,testnet,availability,onList,dexOnly=f
       ?'At this price, a threshold of '+(quote.threshold+additional)+' wallets reaches the target if that many commit.'
       :shortfall?(dexOnly?'Apply the suggested price or revise the basket quantities.':'Apply the suggested price or revise the basket quantities and bids.'):
         'The entered terms meet the modeled profit target if the round fills.';
-    return '<section class="pricing-guidance" aria-label="Seller economics">'+
-      '<h3>Recommended setup</h3><dl>'+
+    const suggested='<dl>'+
       '<dt>Suggested wallet threshold</dt><dd>'+quote.suggestedThreshold+' wallets</dd>'+
       '<dt>Suggested price per pack</dt><dd><strong>'+cash(quote.suggestedPrice)+'</strong></dd>'+
       '<dt>Break-even price if filled</dt><dd>'+cash(quote.breakEvenPrice)+'</dd>'+
-      '<dt>Target profit per round</dt><dd>'+cash(quote.targetProfit)+'</dd></dl>'+
-      (shortfall?'<p class="shortfall">Current terms miss the modeled target by '+cash(quote.profitShortfall)+'.</p>':'')+
-      '<p class="muted">'+adjustment+'</p>'+
+      '<dt>Target profit per round</dt><dd>'+cash(quote.targetProfit)+'</dd></dl>';
+    const targetWarning=shortfall?'<p class="shortfall">Current terms miss the modeled target by '+cash(quote.profitShortfall)+'.</p>':'';
+    const guidanceText='<p class="muted">'+adjustment+'</p>';
+    return '<section class="pricing-guidance" aria-label="Seller economics">'+
+      (collapseSuggestions?targetWarning+
+        '<details class="listing-review-suggestions"><summary>Pricing estimates and suggested settings</summary>'+
+        '<p class="muted">Go back to editing to apply a suggestion.</p>'+suggested+guidanceText+'</details>':
+        '<h3>Recommended setup</h3>'+suggested+targetWarning+guidanceText)+
       '<h3>If the round underfills</h3><dl>'+
       '<dt>Stock basis</dt><dd>'+cash(risk.basis)+'</dd>'+
       '<dt>Stock value after '+risk.drop+'% drop</dt><dd>'+cash(risk.valueAfterDrop)+'</dd>'+
@@ -475,9 +479,15 @@ export function mountListingEditor({assets,testnet,availability,onList,dexOnly=f
       const contents=Object.entries(review.quote.groups[i].assets).map(([symbol])=>amounts[symbol]+' '+symbol).join(' + ');
       return '<li>'+count+' × '+contents+(dexOnly?'':' <span>· '+cash(review.quote.groups[i].bid)+' bid per lot</span>')+'</li>';
     }).join('');
-    element('review-details').innerHTML=guidance(review.quote)+summary(review.quote)+'<h3>Lots to fund</h3><ul>'+inventory+'</ul>'+
+    const {quote}=review;
+    element('listing-final-terms').innerHTML=
+      '<div><dt>Commit price</dt><dd>'+cash(quote.price)+'</dd></div>'+
+      '<div><dt>Required wallets</dt><dd>'+quote.threshold+' wallets</dd></div>'+
+      '<div><dt>Packs to list</dt><dd>'+quote.lotCount+' packs</dd></div>';
+    element('review-details').innerHTML=summary(quote,{showTerms:false})+'<h3>Lots to fund</h3><ul>'+inventory+'</ul>'+
       (dexOnly?'<p>All listed quantities have a verified Uniswap v3 route to USDC.</p>':'')+'<p class="muted">'+
-      (testnet?'Your wallet will confirm the stock approvals, funding and final round opening.':'The local test wallet will fund the selected inventory and escrow.')+'</p>';
+      (testnet?'Your wallet will confirm the stock approvals, funding and final round opening.':'The local test wallet will fund the selected inventory and escrow.')+'</p>'+
+      guidance(quote,{collapseSuggestions:true});
     dialog.showModal();
   });
   element('edit-listing').addEventListener('click',()=>dialog.close());
