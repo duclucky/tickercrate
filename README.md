@@ -2,7 +2,20 @@
 
 TickerCrate lets sellers distribute baskets of tokenized stocks on Base. A seller escrows inventory, chooses a fixed USDC price and lists either a Group drop or a Single pool. Buyers review the visible basket contents and draw odds before they enter.
 
-[Base Sepolia app](https://tickercrate.xyz/) · [MCP endpoint](https://tickercrate.xyz/mcp) · [Contract overview](contracts/README.md)
+[Watch the demo on X](https://x.com/0xDucky1st/status/2127564976399471072) · [Base Sepolia app](https://tickercrate.xyz/) · [MCP endpoint](https://tickercrate.xyz/mcp) · [Redeployment guide](contracts/DEPLOY_BASE_SEPOLIA.md)
+
+## Walk through the live demo
+
+The examples below are settled and can be inspected without a wallet. The video includes a labeled local rehearsal and live Base Sepolia receipts.
+
+| Flow | What to inspect |
+| --- | --- |
+| Seller setup | Open [Create a Group round](https://tickercrate.xyz/?view=create) or [Create a Single pool](https://tickercrate.xyz/single?view=create). Apply a template and review the actual price, inventory, and applicable wallet threshold before funding. |
+| Group allocation | Open the [allocated Group round](https://tickercrate.xyz/?series=1&round=0xb3394d13b3b622286bf4a0aef9a5d9de772d3687). Four wallets committed 0.02 test USDC each. Inspect the baskets and the [allocation proof data](https://tickercrate.xyz/api/round/proof?id=0xb3394d13b3b622286bf4a0aef9a5d9de772d3687). Follow one buyer's [stock claim](https://sepolia.basescan.org/tx/0x97bc1c0538dcc4a704a6a28aefe66201df27d070d290595b235478644584a9a6) and [swap receipt](https://sepolia.basescan.org/tx/0xa038614aa1bd837edee17ce5934155a716315df26dc156991203e8a5fe4a4f7b). |
+| Underfilled Group refund | The [cancelled round](https://tickercrate.xyz/?series=1&round=0xb768f2173805cee3375b6929c043f6bb63120354) missed its three-wallet threshold. The [refund receipt](https://sepolia.basescan.org/tx/0x3da2f2749759252c4e68d5957600adcdfa3a9bd33b0732932d1d752aa25bc328) shows a buyer reclaiming the full 0.014 test USDC commitment. |
+| Single purchase and closure | Open the [closed Single pool](https://tickercrate.xyz/single?pool=0x2cb97dda98b63ce8e0e9967407c0d5b524e56fd3). Follow a paid order from [purchase](https://sepolia.basescan.org/tx/0xdf7411a8468bcdac7f5b13390d76cc6ea9c2d465d3d087a6af974d9ecf090106) through the seller's [close](https://sepolia.basescan.org/tx/0x1e2b43a6f05b0964bfb14c22857abe861b04f8a91beb3984dff0a5a3e7828659) to the buyer's [claim](https://sepolia.basescan.org/tx/0x9cf18edbee370f8cc032adf31b5315b2af28c6674f7c4a9db8deb90bedc46e69). |
+
+To fund a new listing or buy a pack, connect a Base Sepolia wallet with the required test assets and gas. Use the local rehearsal below to try each action with seeded inventory.
 
 ## How packs work
 
@@ -45,9 +58,13 @@ Open [the local Sepolia preview](http://127.0.0.1:4392) and connect a Base Sepol
 
 | Current deployment | Address |
 | --- | --- |
-| Group factory | [`0xa35d7aB3D122C51261dF1bfb7DDcDD2cFea8118c`](https://sepolia.basescan.org/address/0xa35d7aB3D122C51261dF1bfb7DDcDD2cFea8118c) |
-| Single factory | [`0x58286740915000Cd6835dCEB996A78655FA18fd1`](https://sepolia.basescan.org/address/0x58286740915000Cd6835dCEB996A78655FA18fd1) |
-| Managed VRF adapter | [`0x5987577654Fd4aB3a6544F1cA2c101A5478c48a0`](https://sepolia.basescan.org/address/0x5987577654Fd4aB3a6544F1cA2c101A5478c48a0) |
+| Group factory | [`PackSeries`](https://sepolia.basescan.org/address/0xa35d7aB3D122C51261dF1bfb7DDcDD2cFea8118c#code) |
+| Single factory | [`SinglePackFactory`](https://sepolia.basescan.org/address/0x58286740915000Cd6835dCEB996A78655FA18fd1#code) |
+| Managed VRF adapter | [`ManagedPackVRF`](https://sepolia.basescan.org/address/0x5987577654Fd4aB3a6544F1cA2c101A5478c48a0#code) |
+| Group example | [`SeriesPack`](https://sepolia.basescan.org/address/0xb3394d13b3b622286bf4a0aef9a5d9de772d3687#code) |
+| Single example | [`SinglePack`](https://sepolia.basescan.org/address/0x2cb97dda98b63ce8e0e9967407c0d5b524e56fd3#code) |
+
+All five links open the verified source on BaseScan. To deploy your own factories and shared adapter, follow the [Base Sepolia redeployment guide](contracts/DEPLOY_BASE_SEPOLIA.md).
 
 ### Settlement service
 

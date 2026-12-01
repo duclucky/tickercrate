@@ -1,5 +1,7 @@
 # TickerCrate contracts
 
+Follow the [Base Sepolia redeployment guide](DEPLOY_BASE_SEPOLIA.md) to deploy and connect the current Group factory, Single factory and shared VRF adapter.
+
 Each Group campaign escrows its stock lots before opening. Legacy buyback campaigns also escrow the required USDC reserve. Current market-exit pools use zero buyback bids and let buyers swap claimed assets through Uniswap. One address may commit once. The final qualifying commitment seals the participant list and inventory. A separate transaction requests one random word, and any caller can publish the word and allocate lots without replacement. The Chainlink VRF v2.5 adapter authenticates the coordinator and associates each request with its registered campaign.
 
 Use `fundLots` to append inventory in one transaction. A batch may contain at most 80 asset entries, summed across all lots. For example, twenty four-asset baskets or sixty lots with ten two-asset baskets fit. Each funding group describes one or more identical lots. The contract transfers the exact aggregate quantity of each asset in that group and records each lot's individual buyback. Pass the expected inventory count and set `openRound` on the final batch to lock the complete USDC reserve and open atomically. An already funded draft can use an empty final batch to check the count while opening.
