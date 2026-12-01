@@ -562,11 +562,12 @@ async function catalogResult(hash) {
 }
 
 $('series-create').addEventListener('click',async ()=>{
-  if (state.busy||!state.account) {showStatus('Connect the organizer wallet.',true);return;}
+  const account=state.account;
+  if (state.busy||!account) {showStatus('Connect the organizer wallet.',true);return;}
   toggleBusy(true);
   try {
     const {transactions}=await api('/api/series/prepare'+scope(),{title:$('series-name').value});
-    const hash=await wallet.send(state.account,transactions,confirmed);
+    const hash=await wallet.send(account,transactions,confirmed);
     const result=await catalogResult(hash);
     newEdition=true;
     await loadSeries(result.id);

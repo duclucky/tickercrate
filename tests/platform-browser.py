@@ -5,9 +5,10 @@ from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
-origin, rpc, sponsor, buyer, cutoff, adapter = sys.argv[1:]
+origin, rpc, sponsor, buyer, cutoff, adapter, managed_pool = sys.argv[1:]
 active = sponsor
 rpc_id = 0
+signing_attempts = None
 
 
 def wallet_call(message):
@@ -18,6 +19,9 @@ def wallet_call(message):
     if method in ("eth_accounts", "eth_requestAccounts"):
         return [active] if active else []
     assert method in ("eth_chainId", "eth_sendTransaction")
+    if method == "eth_sendTransaction" and signing_attempts is not None:
+        signing_attempts.append(message["params"][0]["from"])
+        raise RuntimeError("The wallet fixture blocks signing in the account-change check.")
     rpc_id += 1
     body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": message.get("params", [])})
     with urlopen(Request(rpc, data=body.encode(), headers={"Content-Type": "application/json"}), timeout=10) as response:
@@ -25,6 +29,32 @@ def wallet_call(message):
     if "error" in result:
         raise RuntimeError(result["error"]["message"])
     return result["result"]
+
+
+def check_account_binding(page, pattern, button, status, next_account):
+    global active, signing_attempts
+    initial = active
+    responses = []
+
+    def switch_account(route):
+        global active
+        response = route.fetch()
+        responses.append(response.status)
+        active = next_account
+        page.evaluate("accounts => { window.changeWalletAccounts(accounts); }", [active])
+        route.fulfill(response=response)
+
+    signing_attempts = []
+    page.route(pattern, switch_account, times=1)
+    try:
+        button.click()
+        expect(status).to_contain_text("Your account or chain changed", timeout=5000)
+        assert responses == [200], responses
+        assert signing_attempts == [], signing_attempts
+    finally:
+        signing_attempts = None
+        active = initial
+        page.evaluate("accounts => { window.changeWalletAccounts(accounts); }", [active])
 
 
 with sync_playwright() as playwright:
@@ -68,6 +98,9 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(origin + "/?view=create")
     expect(page.locator("#series-tools")).to_be_visible()
+    page.locator("#series-name").fill("Account binding check")
+    check_account_binding(page, "**/api/series/prepare?*", page.locator("#series-create"),
+                          page.locator("#status"), buyer)
     if not adapter:
         expect(page.locator("#series-adapter")).to_be_hidden()
         single = context.new_page()
@@ -76,6 +109,14 @@ with sync_playwright() as playwright:
         single.locator("#single-toggle-create").click()
         expect(single.locator("#single-adapter")).to_be_hidden()
         single.close()
+    single = context.new_page()
+    active = buyer
+    single.goto(origin + "/single?pool=" + managed_pool)
+    purchase = single.get_by_role("button", name="Open pack for 1 USDC")
+    expect(purchase).to_be_enabled()
+    check_account_binding(single, "**/api/single/action?*", purchase, single.locator("#single-status"), sponsor)
+    single.close()
+    active = sponsor
     page.locator("#series-name").fill("Browser Series <test>")
     page.locator("#series-create").click()
     expect(page.locator("#status")).to_contain_text("Series created", timeout=15_000)
@@ -166,4 +207,4 @@ with sync_playwright() as playwright:
     page.goto(origin + "/?series=" + series)
     page.wait_for_function("async () => (await (await navigator.serviceWorker.ready).getNotifications()).some(n => n.tag === 'local-closed-tab')")
     browser.close()
-print("Edge verified wallet status during market outages, edition and recipe flows, RPC recovery, terms-bound mobile commitment, and simulated closed-tab push.")
+print("Edge verified account binding, wallet status during market outages, edition and recipe flows, RPC recovery, terms-bound mobile commitment, and simulated closed-tab push.")

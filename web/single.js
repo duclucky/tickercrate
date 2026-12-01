@@ -35,7 +35,7 @@ function syncTradeControls() {
 const trim=id=>$(id).value.trim();
 const recipeKey=()=>['single-pack-draft-v1',meta.mode,...meta.assets.map(asset=>asset.address)].join(':');
 const testnet=()=>meta?.mode==='sepolia';
-const scope=()=>'?'+new URLSearchParams(testnet()?{id:selection,wallet:account??''}:{id:selection,buyer:$('single-actor').value});
+const scope=(owner=account)=>'?'+new URLSearchParams(testnet()?{id:selection,wallet:owner??''}:{id:selection,buyer:$('single-actor').value});
 const cash=amount=>amount+' USDC';
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function status(message,error=false) {
@@ -373,10 +373,10 @@ async function confirmed(hash) {
   }
   throw new Error('The transaction is still pending. Refresh before retrying.');
 }
-async function execute(body) {
-  const result=await api('/api/single/action'+scope(),body);
+async function execute(body,owner=account) {
+  const result=await api('/api/single/action'+scope(owner),body);
   if (!testnet()) return result;
-  const hash=await wallet.send(account,result.transactions,confirmed);
+  const hash=await wallet.send(owner,result.transactions,confirmed);
   if (body.action!=='create') return {hash};
   for (let attempt=0;attempt<45;attempt++) {
     const result=await api('/api/single/transaction?hash='+encodeURIComponent(hash));
@@ -435,7 +435,7 @@ $('single-form').addEventListener('submit',async event=>{
   event.preventDefault();
   estimate();
   if ($('single-list').disabled||!quote) return;
-  const candidate=quote;
+  const candidate={...quote,owner:account};
   if (meta.dexOnly) {
     busy=true;
     estimate();
@@ -451,6 +451,10 @@ $('single-form').addEventListener('submit',async event=>{
     finally {busy=false;estimate();}
     if ($('single-list').disabled) return;
   }
+  if (testnet()&&candidate.owner?.toLowerCase()!==account?.toLowerCase()) {
+    status('Your account changed. Review the listing again.',true);
+    return;
+  }
   review=candidate;
   const details=$('single-review-details');
   details.replaceChildren(economics(review.result));
@@ -464,18 +468,24 @@ $('single-form').addEventListener('submit',async event=>{
 $('single-back').addEventListener('click',()=>$('single-review').close());
 $('single-confirm').addEventListener('click',async()=>{
   if (busy||!review) return;
+  const {owner,fields,result}=review;
+  review=null;
   $('single-review').close();
-  const fields={...review.fields,price:review.result.price};
+  if (testnet()&&owner?.toLowerCase()!==account?.toLowerCase()) {
+    status('Your account changed. Review the listing again.',true);
+    return;
+  }
+  const draftToFund={...fields,price:result.price};
   busy=true;
   estimate();
   try {
     status('Preparing the pool…');
     if (!(pool?.state===0&&pool?.isSponsor)) {
-      const {id}=await execute({action:'create',draft:fields,adapter:trim('single-adapter')});
+      const {id}=await execute({action:'create',draft:draftToFund,adapter:trim('single-adapter')},owner);
       changeId(id);
       await refresh(true);
     }
-    await execute({action:'fund',draft:fields});
+    await execute({action:'fund',draft:draftToFund},owner);
     await refresh(true);
     status('Pool funded and open.');
   } catch(error) {status(error.message,true);}

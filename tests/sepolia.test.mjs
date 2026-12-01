@@ -737,7 +737,7 @@ test('Sepolia adapter exposes wallet-signed funding and permissionless VRF steps
         assert((await history.json()).packs.some(pack=>pack.id===edition&&pack.status==='Stock claimed'));
         const cutoff=(await client.getBlock()).timestamp+7_200n;
         const output=await new Promise((resolve,reject)=>{
-          const edge=spawn('python',['tests/platform-browser.py',origin,url,sponsor,buyer,String(cutoff),''],
+          const edge=spawn('python',['tests/platform-browser.py',origin,url,sponsor,buyer,String(cutoff),'',managedPool],
             {stdio:['ignore','pipe','pipe'],windowsHide:true});
           let output='';
           edge.stdout.on('data',chunk=>{output+=chunk;});
