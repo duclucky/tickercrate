@@ -606,6 +606,9 @@ button.field-help-button { display: grid; place-items: center; flex: none; width
 
 .single-hero { margin-bottom: 13px; }
 .single-wallet-bar { justify-content: end; }
+#single-pool-history { margin-block: 9px; color: var(--muted); }
+#single-pool-history summary { padding-block: 6px; }
+#single-pool-history label { margin-block: 6px 10px; }
 #single-app .single-wallet-bar .field-with-help:has(#single-actor) { width: min(215px,100%); }
 .single-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.08fr); gap: 16px; margin-top: 13px; align-items: start; }
 #single-app.shop-only .single-grid { grid-template-columns: minmax(0,1fr); max-width: 950px; }

@@ -64,6 +64,30 @@ export function createSinglePacks({client,factory,cash,listingAssets,localAdapte
     pools=result;
     return pools;
   }
+  let marketCache, marketRefresh, marketExpires=0;
+  async function readMarket() {
+    const rows=await list();
+    if (!rows.length) return {pools:rows,salePoolIds:[]};
+    const block=await client.getBlockNumber({cacheTime:0});
+    const onSale=[];
+    for (let index=0;index<rows.length;index+=20) {
+      const available=await Promise.all(rows.slice(index,index+20).map(async row=>
+        await pack(row.id,'forSale',[],block)>0n?row:null));
+      onSale.push(...available.filter(Boolean));
+    }
+    const remaining=managedAdapter&&onSale.some(row=>same(row.adapter,managedAdapter))
+      ?await readRequestBudget(client,managedAdapter,block):null;
+    return {pools:rows,salePoolIds:onSale.filter(row=>remaining!==0||!same(row.adapter,managedAdapter)).map(row=>row.id)};
+  }
+  async function market() {
+    if (marketCache&&Date.now()<marketExpires) return marketCache;
+    marketRefresh??=readMarket().then(result=>{
+      marketCache=result;
+      marketExpires=Date.now()+3_000;
+      return result;
+    }).finally(()=>{marketRefresh=undefined;});
+    return marketRefresh;
+  }
   async function checked(id,block) {
     const address=castOwner(id);
     if (address===zeroAddress||!await fact('isPool',[address],block)) throw new RangeError('Select a single-pack pool.');
@@ -242,7 +266,7 @@ export function createSinglePacks({client,factory,cash,listingAssets,localAdapte
     }
     return null;
   }
-  return {list,plan,snapshot,settlement,created,verifyFactory,get managedAdapter(){return managedAdapter;},
+  return {list,market,plan,snapshot,settlement,created,verifyFactory,get managedAdapter(){return managedAdapter;},
     get sellerFeeBps(){return sellerFeeBps;}};
 }
 
@@ -261,6 +285,10 @@ export async function startSepoliaSingle({listingAssets,cash,coordinator,keyHash
   const forId=async id=>typeof id==='string'&&(await legacy.list()).some(row=>same(row.id,id))?legacy:single;
   return {...single,
     async list() { return (await Promise.all([legacy.list(),single.list()])).flat(); },
+    async market() {
+      const [old,current]=await Promise.all([legacy.market(),single.market()]);
+      return {pools:[...old.pools,...current.pools],salePoolIds:[...old.salePoolIds,...current.salePoolIds]};
+    },
     async snapshot(id,wallet) { return (await forId(id)).snapshot(id,wallet); },
     async plan(id,wallet,body) { return (body.action==='create'?single:await forId(id)).plan(id,wallet,body); },
     async settlement(id,block) { return (await forId(id)).settlement(id,block); },

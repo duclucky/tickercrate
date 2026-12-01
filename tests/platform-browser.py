@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
-origin, rpc, sponsor, buyer, cutoff, adapter, managed_pool = sys.argv[1:]
+origin, rpc, sponsor, buyer, cutoff, adapter, managed_pool, closed_pool = sys.argv[1:]
 active = sponsor
 rpc_id = 0
 signing_attempts = None
@@ -129,10 +129,32 @@ with sync_playwright() as playwright:
         single.close()
     single = context.new_page()
     active = buyer
-    single.goto(origin + "/single?pool=" + managed_pool)
+    single.goto(origin + "/single")
+    expect(single.get_by_role("link", name="Group Packs", exact=True)).to_be_visible()
+    open_pools = single.locator("#single-pool")
+    past_pools = single.locator("#single-past-pool")
+    expect(open_pools).to_have_value(managed_pool)
+    expect(open_pools.locator(f'option[value="{closed_pool}"]')).to_have_count(0)
+    expect(past_pools).to_be_hidden()
+    single.get_by_text("Pool history and drafts", exact=True).click()
+    past_pools.select_option(closed_pool)
+    expect(single.locator("#single-overview .badge")).to_have_text("Closed")
+    expect(single.locator("#single-orders")).to_be_visible()
+    open_pools.select_option(managed_pool)
     purchase = single.get_by_role("button", name="Open pack for 1 USDC")
     expect(purchase).to_be_enabled()
     check_account_binding(single, "**/api/single/action?*", purchase, single.locator("#single-status"), sponsor)
+    def empty_market(route):
+        response = route.fetch()
+        catalog = response.json()
+        catalog["salePoolIds"] = []
+        route.fulfill(response=response, json=catalog)
+
+    single.route("**/api/singles?view=market", empty_market)
+    single.goto(origin + "/single")
+    expect(single.get_by_role("heading", name="No packs on sale")).to_be_visible()
+    expect(open_pools).to_be_hidden()
+    expect(past_pools).to_be_hidden()
     single.close()
     active = sponsor
     page.locator("#series-name").fill("Browser Series <test>")
@@ -170,6 +192,7 @@ with sync_playwright() as playwright:
 
     page.route("**/api/rounds", expanded_catalog)
     page.goto(origin + "/")
+    expect(page.get_by_role("button", name="Group Packs", exact=True)).to_be_visible()
     rounds_picker = page.get_by_role("combobox", name="Round", exact=True)
     expect(rounds_picker.locator('optgroup[label="QA test rounds"] option')).to_have_count(20)
     assert rounds_picker.evaluate("select => select.getBoundingClientRect().height <= 48")

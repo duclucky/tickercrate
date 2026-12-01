@@ -13,7 +13,7 @@ const walletMenu=mountWalletMenu($('single-connect'),{connect,logout});
 const controls=$('single-app');
 const addHelp=mountHelp(controls,{
   'single-actor':'Use the sponsor to list, close and recover. Use a buyer to open a pack.',
-  'single-pool':'Choose a listed pool or an existing draft you own.',
+  'single-pool':'Choose a pool that currently has packs for sale.',
   'single-adapter':'Use a funded Chainlink VRF adapter that the factory has approved.',
   'single-price':'The fixed USDC amount charged for one pack. Leave blank to use the suggestion.',
   'single-target':'Profit you aim to make per sale. Leave blank for 10% of the modeled cost.',
@@ -299,8 +299,9 @@ function render() {
   if (!pool) {
     const empty=get('div');
     empty.className='single-empty';
-    empty.append(get('h3',meta?.pools.length?'Choose a pool':'No pools yet'),
-      get('p',meta?.pools.length?'Select a pool to see its inventory and price.':'Listed pools will appear here once a sponsor funds the stock baskets.'));
+    const open=meta?.salePoolIds?.length;
+    empty.append(get('h3',open?'Choose a pool':'No packs on sale'),
+      get('p',open?'Select a pool to see its inventory and price.':'Pools appear here when sellers open them for purchases.'));
     target.append(empty);
     return;
   }
@@ -339,25 +340,44 @@ function render() {
   }
   syncTradeControls();
 }
+let pickerKey;
+let expandLinkedHistory=params.has('pool');
+function syncPoolPickers() {
+  const saleIds=new Set(meta.salePoolIds??[]);
+  if (pool&&(pool.state!==1||!pool.available||!pool.safe||pool.remainingRequests===0)) saleIds.delete(pool.id);
+  const open=meta.pools.filter(row=>saleIds.has(row.id));
+  const past=meta.pools.filter(row=>!saleIds.has(row.id));
+  const openPicker=$('single-pool'), pastPicker=$('single-past-pool');
+  const key=JSON.stringify([open.map(row=>row.id),past.map(row=>row.id)]);
+  if (key!==pickerKey) {
+    const items=rows=>rows.map(row=>new Option('Pool '+row.id.slice(0,10),row.id));
+    openPicker.replaceChildren(new Option('Select a pool',''),...items(open));
+    pastPicker.replaceChildren(new Option('Select a past pool or draft',''),...items(past));
+    pickerKey=key;
+  }
+  openPicker.value=saleIds.has(selection)?selection:'';
+  pastPicker.value=past.some(row=>row.id===selection)?selection:'';
+  $('single-market-picker').hidden=!open.length;
+  $('single-pool-history').hidden=!past.length;
+  if (expandLinkedHistory&&pastPicker.value) $('single-pool-history').open=true;
+  expandLinkedHistory=false;
+}
 let refreshing=0;
 async function refresh(updateList=false) {
   const generation=++refreshing;
   try {
     if (updateList) {
-      const latest=await api('/api/singles');
+      const latest=await api('/api/singles?view=market');
       if (generation!==refreshing) return;
       meta=latest;
-      const picker=$('single-pool');
-      picker.replaceChildren(new Option('Select a pool',''),...meta.pools.map((entry,i)=>new Option(
-        'Pool '+(i+1)+' · '+entry.id.slice(0,8),entry.id)));
-      if (!selection&&picker.options.length>1) changeId(meta.pools.at(-1).id);
-      picker.value=selection;
+      if (!selection&&meta.salePoolIds?.length) changeId(meta.salePoolIds.at(-1));
     }
     const data=selection&&meta.enabled?await api('/api/single'+scope()):null;
     if (generation!==refreshing) return;
     freshness.confirm(data?.block);
     if (!updateList&&pool&&pool?.block===data?.block&&pool?.id===data?.id&&pool?.isSponsor===data?.isSponsor) return;
     pool=data;
+    syncPoolPickers();
     render();
   } catch(error) {
     if (generation!==refreshing) return;
@@ -418,6 +438,7 @@ function setWalletAccount(next) {
   return true;
 }
 $('single-pool').addEventListener('change',()=>{changeId($('single-pool').value);refreshSelection();});
+$('single-past-pool').addEventListener('change',()=>{changeId($('single-past-pool').value);refreshSelection();});
 $('single-actor').addEventListener('change',refreshSelection);
 $('single-toggle-create').addEventListener('click',()=>{
   editorOpen=!editorOpen;
@@ -497,7 +518,7 @@ $('single-confirm').addEventListener('click',async()=>{
   finally {busy=false;render();estimate();}
 });
 try {
-  meta=await api('/api/singles');
+  meta=await api('/api/singles?view=market');
   $('single-network').textContent=testnet()?'Base Sepolia':'Local Anvil';
   $('single-connect').hidden=!testnet();
   $('single-toggle-create').hidden=!testnet()||!meta.enabled;

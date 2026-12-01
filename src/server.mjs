@@ -160,9 +160,13 @@ const server=createServer(async (req,res)=>{
     const id=requestedId||(testnet?chain.list()[0]?.id:'opening')||'';
     const buyer=testnet?url.searchParams.get('wallet'):Number(url.searchParams.get('buyer')||50);
     if (req.method==='GET') {
-      if (route==='/api/singles') return json(res,200,{enabled:!!single,pools:single?await single.list():[],
-        assets:testnet?chain.listingAssets:chain.singleAssets,mode:testnet?'sepolia':'local',dex:!!dex,dexOnly,
-        sellerFeeBps:single?.sellerFeeBps??0,defaultAdapter,managedAdapter:single?.managedAdapter??null});
+      if (route==='/api/singles') {
+        const catalog=single&&url.searchParams.get('view')==='market'
+          ?await single.market():{pools:single?await single.list():[]};
+        return json(res,200,{enabled:!!single,...catalog,assets:testnet?chain.listingAssets:chain.singleAssets,
+          mode:testnet?'sepolia':'local',dex:!!dex,dexOnly,sellerFeeBps:single?.sellerFeeBps??0,
+          defaultAdapter,managedAdapter:single?.managedAdapter??null});
+      }
       if (single&&route==='/api/single') return json(res,200,await single.snapshot(id,testnet?buyer:chain.singleActor(buyer)));
       if (single&&route==='/api/single/transaction') return json(res,200,await single.created(url.searchParams.get('hash')));
       if (route==='/api/wallet/packs'&&testnet) {

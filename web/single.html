@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Single packs | TickerCrate</title>
-  <link rel="stylesheet" href="/style.css?v=wallet-menu">
-  <script type="module" src="/single.js?v=wallet-menu"></script>
+  <link rel="stylesheet" href="/style.css?v=single-market">
+  <script type="module" src="/single.js?v=single-market"></script>
 </head>
 <body>
 <header class="site"><div class="shell head">
   <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>TickerCrate</a>
-  <nav aria-label="Views"><a class="single-mode-link" href="/">Trade</a><a class="single-mode-link" href="/single" aria-current="page">Single packs</a><a class="single-mode-link" href="/?view=create">Create</a></nav>
+  <nav aria-label="Views"><a class="single-mode-link" href="/">Group Packs</a><a class="single-mode-link" href="/single" aria-current="page">Single Packs</a><a class="single-mode-link" href="/?view=create">Create</a></nav>
   <p class="network" id="single-network">Loading</p>
 </div></header>
 <main class="shell" id="single-app">
@@ -27,7 +27,11 @@
   <div class="single-grid">
     <section class="panel" aria-labelledby="single-pool-title">
       <h2 id="single-pool-title">Browse pools and orders</h2>
-      <label>Pool <select id="single-pool"></select></label>
+      <div id="single-market-picker" hidden><label>Open pools <select id="single-pool"></select></label></div>
+      <details id="single-pool-history" hidden>
+        <summary>Pool history and drafts</summary>
+        <label>Past pool or draft <select id="single-past-pool"></select></label>
+      </details>
       <div id="single-round">
         <div id="single-overview"></div>
         <div id="single-orders" hidden>
