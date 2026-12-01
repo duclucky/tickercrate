@@ -1,4 +1,4 @@
-import { createWallet } from './wallet.js';
+import { createWallet, renderWalletButton } from './wallet.js?v=wallet-status';
 import { mountListingEditor } from './listing-editor.js';
 import { mountPackOpening } from './pack-opening.js';
 import { mountDexExit } from './dex-exit.js';
@@ -223,11 +223,26 @@ function lotDetails(lot,inspector=false) {
 }
 
 let roundOptionsKey;
+function renderWalletBalance() {
+  const d=state.data;
+  if (state.testnet&&!state.account) $('balance').textContent='Wallet disconnected';
+  else if (state.testnet&&(!d?.hasWallet||d.address.toLowerCase()!==state.account.toLowerCase()))
+    $('balance').textContent='Wallet connected · Balance unavailable';
+  else if (d) $('balance').textContent=quantity(d.balance)+' available · '+d.address.slice(0,6)+'…'+d.address.slice(-4);
+}
+
+function setWalletAccount(account) {
+  if (state.account?.toLowerCase()!==account?.toLowerCase()) opening.update();
+  state.account=account;
+  renderWalletButton($('connect'),account);
+  renderWalletButton($('connect-sponsor'),account,'Connect sponsor wallet');
+  renderWalletBalance();
+}
+
 function render() {
   const d=state.data;
   if (!d) return;
-  $('balance').textContent=state.testnet&&!d.hasWallet?'Wallet disconnected':quantity(d.balance)+' available · '+d.address.slice(0,6)+'…'+d.address.slice(-4);
-  if (state.testnet) $('connect').textContent=state.account?state.account.slice(0,6)+'…'+state.account.slice(-4):'Connect wallet';
+  renderWalletBalance();
   const visibleRounds=seriesView?state.rounds.filter(round=>round.series===seriesView):state.rounds;
   const optionsKey=JSON.stringify(visibleRounds.map(({id,title})=>[id,title]));
   const ledgerOptionsKey=JSON.stringify([state.rounds,state.id]);
@@ -638,9 +653,7 @@ $('wallet').addEventListener('change',()=>{
 });
 async function connect() {
   try {
-    const account=await wallet.connect();
-    if (state.account?.toLowerCase()!==account?.toLowerCase()) opening.update();
-    state.account=account;
+    setWalletAccount(await wallet.connect());
     if (state.testnet) await loadSeries();
     await refresh(); await loadWalletPacks(); listingEditor?.sync();
   }
@@ -817,7 +830,7 @@ try {
     $('network').textContent='Base Sepolia · Testnet';
     $('environment').textContent='Base Sepolia · Test assets · Chainlink VRF v2.5';
     const accounts=await provider?.request?.({method:'eth_accounts'}).catch(()=>[])??[];
-    state.account=accounts[0]||null;
+    setWalletAccount(accounts[0]??null);
     loadSeries().catch(error=>{
       if (state.view==='sponsor') showStatus(error.message,true);
     });
@@ -828,8 +841,7 @@ try {
       }).catch(()=>{});
     }
     provider?.on?.('accountsChanged',async accounts=>{
-      if (state.account?.toLowerCase()!==accounts[0]?.toLowerCase()) opening.update();
-      state.account=accounts[0]||null;
+      setWalletAccount(accounts[0]??null);
       try {await loadSeries(); await refresh(); await loadWalletPacks();} catch(error) {showStatus(error.message,true);}
     });
   } else {

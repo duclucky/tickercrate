@@ -2,6 +2,12 @@ const chainId='0x14a34';
 const hexAddress=/^0x[\da-f]{40}$/i;
 const hexData=/^0x(?:[\da-f]{2})+$/i;
 
+export function renderWalletButton(button,account,prompt='Connect wallet') {
+  button.textContent=account?account.slice(0,6)+'…'+account.slice(-4):prompt;
+  button.title=account?'Connected wallet '+account:'';
+  button.setAttribute('aria-label',account?button.title:prompt);
+}
+
 export function createWallet(provider) {
   async function connect() {
     if (!provider?.request) throw new Error('Open this page in a browser with an Ethereum wallet.');

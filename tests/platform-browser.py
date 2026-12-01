@@ -11,10 +11,12 @@ rpc_id = 0
 
 
 def wallet_call(message):
-    global rpc_id
+    global active, rpc_id
     method = message["method"]
+    if method == "eth_requestAccounts" and not active:
+        active = sponsor
     if method in ("eth_accounts", "eth_requestAccounts"):
-        return [active]
+        return [active] if active else []
     assert method in ("eth_chainId", "eth_sendTransaction")
     rpc_id += 1
     body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": message.get("params", [])})
@@ -29,7 +31,38 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="msedge")
     context = browser.new_context(viewport={"width": 1366, "height": 900})
     context.expose_function("walletFixture", wallet_call)
-    context.add_init_script("window.ethereum={request:req=>window.walletFixture(req),on:()=>{}}")
+    context.add_init_script("""
+        const listeners = new Map();
+        window.ethereum = {
+            request: req => window.walletFixture(req),
+            on: (event, listener) => listeners.set(event, listener),
+        };
+        window.changeWalletAccounts = accounts => listeners.get('accountsChanged')?.(accounts);
+    """)
+    for route, selector, disconnected in [
+        ("/", "#connect", "Connect wallet"),
+        ("/?view=create", "#connect-sponsor", "Connect sponsor wallet"),
+        ("/single", "#single-connect", "Connect wallet"),
+    ]:
+        active = None
+        indicator = context.new_page()
+        for pattern in ("**/api/round?*", "**/api/series", "**/api/single?*"):
+            indicator.route(pattern, lambda request: request.abort("internetdisconnected"))
+        indicator.goto(origin + route)
+        button = indicator.locator(selector)
+        expect(button).to_have_text(disconnected)
+        button.click()
+        expect(button).to_have_text(sponsor[:6] + "…" + sponsor[-4:], timeout=2000)
+        active = buyer
+        indicator.evaluate("accounts => window.changeWalletAccounts(accounts)", [buyer])
+        expect(button).to_have_text(buyer[:6] + "…" + buyer[-4:], timeout=2000)
+        indicator.reload()
+        expect(button).to_have_text(buyer[:6] + "…" + buyer[-4:], timeout=2000)
+        active = None
+        indicator.evaluate("accounts => window.changeWalletAccounts(accounts)", [])
+        expect(button).to_have_text(disconnected, timeout=2000)
+        indicator.close()
+    active = sponsor
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -133,4 +166,4 @@ with sync_playwright() as playwright:
     page.goto(origin + "/?series=" + series)
     page.wait_for_function("async () => (await (await navigator.serviceWorker.ready).getNotifications()).some(n => n.tag === 'local-closed-tab')")
     browser.close()
-print("Edge verified edition and recipe flows, RPC interruption and recovery, terms-bound mobile commitment, and simulated closed-tab push.")
+print("Edge verified wallet status during market outages, edition and recipe flows, RPC recovery, terms-bound mobile commitment, and simulated closed-tab push.")

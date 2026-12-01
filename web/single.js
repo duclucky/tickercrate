@@ -1,4 +1,4 @@
-import { createWallet } from './wallet.js';
+import { createWallet, renderWalletButton } from './wallet.js?v=wallet-status';
 import { evaluateListing, templateGroups } from './listing.mjs';
 import { estimateWithSampleCosts, mountHelp, mountListingTemplates, samplePricingText } from './listing-editor.js';
 import { mountPackOpening } from './pack-opening.js';
@@ -410,6 +410,12 @@ function refreshSelection() {
   estimate();
   return refresh().catch(error=>status(error.message,true));
 }
+function setWalletAccount(next) {
+  if (next?.toLowerCase()===account?.toLowerCase()) return false;
+  account=next;
+  renderWalletButton($('single-connect'),account);
+  return true;
+}
 $('single-pool').addEventListener('change',()=>{changeId($('single-pool').value);refreshSelection();});
 $('single-actor').addEventListener('change',refreshSelection);
 $('single-toggle-create').addEventListener('click',()=>{
@@ -418,17 +424,12 @@ $('single-toggle-create').addEventListener('click',()=>{
 });
 $('single-connect').addEventListener('click',async()=>{
   try {
-    const next=await wallet.connect();
-    if (next?.toLowerCase()===account?.toLowerCase()) return;
-    account=next;
-    await refreshSelection();
+    if (setWalletAccount(await wallet.connect())) await refreshSelection();
   }
   catch(error) {status(error.message,true);}
 });
 provider?.on?.('accountsChanged',accounts=>{
-  if (accounts[0]?.toLowerCase()===account?.toLowerCase()) return;
-  account=accounts[0]??null;
-  if (meta) refreshSelection();
+  if (setWalletAccount(accounts[0]??null)&&meta) refreshSelection();
 });
 $('single-form').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -488,7 +489,7 @@ try {
   $('demo-control').hidden=false;
   $('single-actor').closest('.field-with-help').hidden=testnet();
   $('single-adapter').closest('.field-with-help').hidden=!testnet()||!!meta.managedAdapter;
-  if (testnet()) account=(await provider?.request?.({method:'eth_accounts'}).catch(()=>[]))?.[0]??null;
+  if (testnet()) setWalletAccount((await provider?.request?.({method:'eth_accounts'}).catch(()=>[]))?.[0]??null);
   editorVisibility();
   if (meta.assets.length) restore();
   if (meta.defaultAdapter&&!trim('single-adapter')) $('single-adapter').value=meta.defaultAdapter;
