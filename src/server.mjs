@@ -168,6 +168,8 @@ const server=createServer(async (req,res)=>{
           defaultAdapter,managedAdapter:single?.managedAdapter??null});
       }
       if (single&&route==='/api/single') return json(res,200,await single.snapshot(id,testnet?buyer:chain.singleActor(buyer)));
+      if (single&&route==='/api/single/purchase') return json(res,200,
+        await single.purchase(id,testnet?buyer:chain.singleActor(buyer),url.searchParams.get('hash')));
       if (single&&route==='/api/single/transaction') return json(res,200,await single.created(url.searchParams.get('hash')));
       if (route==='/api/wallet/packs'&&testnet) {
         await chain.refreshCatalog();

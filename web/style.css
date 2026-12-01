@@ -522,6 +522,21 @@ input::placeholder { color: #94a7c6; }
 input[type=checkbox] { width: 15px; min-height: auto; padding: 0; accent-color: var(--accent); }
 dialog { color: var(--ink); background: var(--paper); border: 1px solid #5e7698; border-radius: 14px; width: min(560px,calc(100vw - 26px)); max-height: 85dvh; padding: 17px; }
 dialog::backdrop { background: #040b16c9; }
+.pack-focus {
+  padding: 0; border: 0; width: min(570px,calc(100vw - 24px)); max-height: none;
+  background: transparent; overflow: visible;
+}
+.pack-focus::backdrop { background: #050c18a8; backdrop-filter: blur(9px); }
+.pack-focus[open]::backdrop { animation: lot-backdrop-in 200ms ease-out; }
+html:has(.pack-focus[open]) { overflow: hidden; }
+.pack-focus-panel {
+  display: grid; gap: 12px; padding: clamp(12px,3vw,20px); max-height: calc(100dvh - 24px);
+  overflow: auto; border: 1px solid #58779a; border-radius: 17px; background: var(--paper);
+  box-shadow: 0 20px 80px #0009;
+}
+.pack-focus-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pack-focus-toolbar .secondary { min-height: 44px; }
+.pack-focus-flight { position: absolute; right: auto; bottom: auto; z-index: 5; pointer-events: none; }
 dialog .actions { justify-content: end; margin-top: 12px; }
 dialog p,dialog dl,dialog ul { font-size: .83rem; }
 .dex-assets { display: grid; gap: 8px; margin-top: 12px; }

@@ -1,6 +1,6 @@
 import { createWallet, mountWalletMenu } from './wallet.js?v=wallet-menu';
 import { mountListingEditor } from './listing-editor.js';
-import { mountPackOpening } from './pack-opening.js';
+import { mountPackFocus, mountPackOpening } from './pack-opening.js?v=pack-focus';
 import { mountDexExit } from './dex-exit.js';
 import { mountMarketFreshness, refreshMarketMessage } from './market-freshness.js';
 
@@ -32,6 +32,8 @@ const referenceCharts=new Map([['AAPLc','aapl'],['testAAPL','aapl'],['NVDAc','nv
 const cardSizes=['80%','100%','125%'];
 const shelf=$('shelf-window');
 const opening=mountPackOpening($('round-opening'));
+const focusedPack=mountPackFocus('Group Pack');
+let focusedCommit;
 const freshness=mountMarketFreshness($('market-freshness'),syncTradeControls);
 function syncTradeControls() {
   for (const control of document.querySelectorAll('[data-action="commit"],#group-dex-swap')) {
@@ -294,8 +296,14 @@ function render() {
   if (currentWallet&&currentRound) {
     const waiting=d.committed&&!d.randomnessExpired&&(open?'Waiting for more wallets':d.state===2?'Waiting for VRF request':
       d.state===3?'Waiting for Chainlink VRF':d.state===4?'Allocating stock lots':null);
-    opening.update(d.id+':'+d.address,{waiting,assigned:d.assignment?assetList(d.assignment):null});
+    const view={waiting,assigned:d.assignment?assetList(d.assignment):null};
+    opening.update(d.id+':'+d.address,view);
+    if (focusedCommit?.scope===scope()) {
+      if (waiting||view.assigned) focusedPack.update(focusedCommit,view);
+      else if (d.status==='Expired'||d.status==='Cancelled') focusedPack.close(focusedCommit);
+    }
   } else opening.update();
+  if (focusedCommit&&focusedCommit.scope!==scope()) focusedPack.close(focusedCommit);
   const settlement=$('round-settlement');
   const cashOpen=settlement.querySelector('.cash-fold')?.open;
   const swap=state.dex&&assigned&&d.claimed&&d.assignment.released&&!d.assignment.returned&&assetList(d.assignment).some(asset=>asset.canDeliver);
@@ -414,7 +422,7 @@ async function confirmed(hash) {
   }
   throw new Error('The transaction is still pending. Check your wallet before trying again.');
 }
-async function perform(action) {
+async function perform(action,trigger) {
   if (state.busy) return;
   if (action==='commit'&&freshness.stale) {
     showStatus(refreshMarketMessage,true);
@@ -424,6 +432,12 @@ async function perform(action) {
   if (state.data?.id!==state.id || !correctWallet) {
     showStatus('Wait for the selected wallet and round to load.');
     return;
+  }
+  const focus=action==='commit'?{scope:scope()}:null;
+  if (focus) {
+    focusedCommit=focus;
+    focusedPack.start(focus,trigger,{heading:'Confirm commitment',waiting:state.testnet?
+      'Review the commitment in your wallet.':'Submitting your commitment…'});
   }
   toggleBusy(true);
   showStatus(action==='settle'?'Requesting the seed and allocating lots…':'Waiting for the local transaction…');
@@ -444,6 +458,7 @@ async function perform(action) {
     }
     showStatus('Transaction confirmed.');
   } catch(error) {
+    if (focus) focusedPack.close(focus);
     await refresh();
     showStatus(error.message,true);
   } finally {toggleBusy(false);}
@@ -817,8 +832,8 @@ document.addEventListener('click',event=>{
     dexExit.open({assets:assetList(state.data.assignment).filter(asset=>asset.canDeliver),scope:scope(),account:state.account});
     return;
   }
-  const action=event.target.closest('[data-action]')?.dataset.action;
-  if (action) perform(action);
+  const trigger=event.target.closest('[data-action]');
+  if (trigger) perform(trigger.dataset.action,trigger);
 });
 $('rounds').addEventListener('change',event=>selectRound(event.currentTarget.value));
 try {

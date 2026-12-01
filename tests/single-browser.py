@@ -41,12 +41,20 @@ with sync_playwright() as playwright:
     expect(page.locator("#single-freshness")).to_be_hidden(timeout=14_000)
     expect(purchase).to_be_enabled()
     purchase.click()
+    focus = page.get_by_role("dialog", name="Single Pack", exact=True)
+    expect(focus).to_be_visible()
+    assert focus.evaluate("element => getComputedStyle(element, '::backdrop').backdropFilter") == "blur(9px)"
     expect(page.locator("#single-round")).to_contain_text("1 paid opening")
     order = page.locator(".single-order")
     expect(order).to_contain_text("Pack sealed")
     expect(order).to_contain_text("Waiting for Chainlink VRF")
     expect(order.locator("[data-opened]")).to_have_count(0)
-    page.get_by_role("button", name="Simulate VRF draw").click()
+    pool_id = path.split("pool=")[1]
+    simulated = page.request.post(origin + "/api/single/action?id=" + pool_id + "&buyer=0", data={"action":"simulate"})
+    assert simulated.ok, simulated.text()
+    expect(focus.get_by_text("0.1 AAPLc")).to_be_visible(timeout=16000)
+    focus.get_by_role("button", name="Close").click()
+    expect(focus).to_be_hidden()
     expect(order.locator("[data-first-reveal]")).to_have_count(1)
     expect(order.get_by_role("status")).to_contain_text("0.1 AAPLc")
     artwork = order.locator(".pack-artwork").element_handle()
@@ -56,8 +64,14 @@ with sync_playwright() as playwright:
     assert artwork.evaluate("element => element.isConnected"), "Claim refresh replaced the reveal artwork"
 
     page.locator("#single-actor").select_option("2")
+    page.emulate_media(reduced_motion="reduce")
     page.get_by_role("button", name="Open pack for 1.1 USDC").click()
+    expect(focus).to_be_visible()
+    expect(focus.locator(".pack-focus-flight")).to_have_count(0)
     expect(page.locator("#single-round")).to_contain_text("1 paid opening")
+    focus.get_by_role("button", name="Close").press("Escape")
+    expect(focus).to_be_hidden()
+    page.emulate_media(reduced_motion="no-preference")
     page.locator("#single-actor").select_option("0")
     expect(order).to_have_count(0)
     page.get_by_role("button", name="Close pool").click()
@@ -77,7 +91,6 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Recover basket", exact=False).click()
     page.get_by_role("button", name="Withdraw 3 USDC").click()
     expect(page.get_by_role("button", name="Withdraw 3 USDC")).to_have_count(0)
-    pool_id = path.split("pool=")[1]
     state = page.request.get(origin + "/api/single?id=" + pool_id + "&buyer=0").json()
     assert state["cash"] == state["reserve"] == "0.8", state
     page.set_viewport_size({"width": 390, "height": 844})

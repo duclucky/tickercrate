@@ -1,7 +1,7 @@
 import { createWallet, mountWalletMenu } from './wallet.js?v=wallet-menu';
 import { evaluateListing, templateGroups } from './listing.mjs';
 import { estimateWithSampleCosts, mountHelp, mountListingTemplates, samplePricingText } from './listing-editor.js';
-import { mountPackOpening } from './pack-opening.js';
+import { mountPackFocus, mountPackOpening } from './pack-opening.js?v=pack-focus';
 import { mountDexExit } from './dex-exit.js';
 import { mountMarketFreshness, refreshMarketMessage } from './market-freshness.js';
 
@@ -25,6 +25,8 @@ const addHelp=mountHelp(controls,{
 const params=new URLSearchParams(location.search);
 let selection=params.get('pool')??'', account=null, meta, pool, busy=false, quote, review;
 let setTemplateBusy;
+const focusedPack=mountPackFocus('Single Pack');
+let focusedPurchase;
 let starterLoaded=false;
 let editorOpen=params.get('view')==='create';
 const freshness=mountMarketFreshness($('single-freshness'),syncTradeControls);
@@ -195,7 +197,7 @@ function button(label,action,index) {
   el.className='secondary';
   el.dataset.action=action;
   el.disabled=busy;
-  el.addEventListener('click',()=>act({action,index}));
+  el.addEventListener('click',()=>act({action,index},el));
   return el;
 }
 function basket(lot) {return lot.assets.map(leg=>leg.quantity+' '+leg.symbol).join(' + ');}
@@ -223,6 +225,7 @@ function poolSummary() {
 const orderRows=new Map();
 let orderScope;
 function renderOrders() {
+  if (focusedPurchase&&focusedPurchase.scope!==scope()) focusedPack.close(focusedPurchase);
   const list=$('single-order-list');
   const scopeKey=pool?pool.id+':'+(testnet()?account?.toLowerCase():$('single-actor').value):null;
   if (orderScope!==scopeKey) {
@@ -259,7 +262,12 @@ function renderOrders() {
       if (order.index>pool.head) waiting='Queued behind earlier openings';
       else waiting=pool.ready?'Randomness received. Allocating basket…':'Waiting for Chainlink VRF';
     }
-    row.opening.update(order.requestId,{waiting,assigned:order.lot?.assets});
+    const view={waiting,assigned:order.lot?.assets};
+    row.opening.update(order.requestId,view);
+    if (focusedPurchase?.scope===scope()&&focusedPurchase?.requestId===order.requestId) {
+      if (waiting||view.assigned) focusedPack.update(focusedPurchase,view);
+      else focusedPack.close(focusedPurchase);
+    }
     const detailKey=JSON.stringify([order.requestId,order.outcome,order.active,order.until,order.lot?.bid,order.canRefund]);
     if (row.detailKey!==detailKey) {
       const details=[get('p','VRF request '+order.requestId)];
@@ -411,19 +419,34 @@ async function execute(body,owner=account) {
   }
   throw new Error('The pool is awaiting confirmations. Refresh and select the draft to resume.');
 }
-async function act(body) {
+async function act(body,trigger) {
   if (busy) return;
   if (body.action==='buy'&&freshness.stale) {status(refreshMarketMessage,true);return;}
   if (testnet()&&!account) { status('Connect a wallet to continue.',true);return; }
+  const focus=body.action==='buy'?{scope:scope()}:null;
+  if (focus) {
+    focusedPurchase=focus;
+    focusedPack.start(focus,trigger,{heading:'Confirm purchase',waiting:testnet()?
+      'Review the purchase in your wallet.':'Submitting your purchase…'});
+  }
   busy=true;
   render();
   estimate();
   try {
     status('Confirming the transaction…');
-    await execute(body);
+    const result=await execute(body);
+    if (focus&&focusedPack.isOpen(focus)) {
+      focusedPack.update(focus,{waiting:'Purchase confirmed. Preparing your opening…'});
+      const purchase=await api('/api/single/purchase'+focus.scope+'&hash='+encodeURIComponent(result.hash??result.transaction)).catch(()=>null);
+      if (purchase) focus.requestId=purchase.requestId;
+      else focusedPack.close(focus);
+    }
     await refresh(true);
     status('Transaction confirmed.');
-  } catch(error) {status(error.message,true);}
+  } catch(error) {
+    if (focus) focusedPack.close(focus);
+    status(error.message,true);
+  }
   finally {busy=false;render();estimate();}
 }
 $('single-form').addEventListener('input',update);

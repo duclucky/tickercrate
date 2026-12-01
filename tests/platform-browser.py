@@ -257,6 +257,12 @@ with sync_playwright() as playwright:
     with page.expect_request(lambda request: "/api/prepare?" in request.url) as prepared:
         commit.click()
     assert prepared.value.post_data_json["termsHash"].startswith("0x")
+    stage = page.get_by_role("dialog", name="Group Pack", exact=True)
+    expect(stage).to_be_visible()
+    assert stage.evaluate("element => getComputedStyle(element, '::backdrop').backdropFilter") == "blur(9px)"
+    expect(stage.get_by_text("Waiting for more wallets")).to_be_visible()
+    stage.get_by_role("button", name="Close").press("Escape")
+    expect(stage).to_be_hidden()
     expect(page.locator("#round-card")).to_contain_text("Your commitment is confirmed")
     page.reload()
     expect(page.locator("#round-card")).to_contain_text("Your commitment is confirmed")

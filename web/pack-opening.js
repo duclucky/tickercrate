@@ -89,7 +89,7 @@ export function mountPackOpening(host) {
   replay.addEventListener('click',()=>draw(true));
 
   return {
-    update(nextKey,{waiting,assigned}={}) {
+    update(nextKey,{waiting,assigned,heading}={}) {
       if (!waiting&&!assigned) {
         host.hidden=true;
         key=phase=undefined;
@@ -98,16 +98,100 @@ export function mountPackOpening(host) {
       }
       const nextPhase=assigned?'opened':waiting;
       const message=assigned?assigned.map(asset=>asset.quantity+' '+asset.symbol).join(' + '):waiting;
-      if (nextKey===key&&nextPhase===phase&&detail.textContent===message) return;
+      const title=heading??(assigned?'Pack opened':'Pack sealed');
+      if (nextKey===key&&nextPhase===phase&&detail.textContent===message&&headline.textContent===title) return;
       const liveReveal=nextKey===key&&!!assigned&&phase!=='opened';
+      const redraw=nextKey!==key||!!assigned!==!!assets||(assigned&&detail.textContent!==message);
       key=nextKey;
       phase=nextPhase;
       assets=assigned;
       host.hidden=false;
       replay.hidden=!assigned;
-      headline.textContent=assigned?'Pack opened':'Pack sealed';
+      headline.textContent=title;
       detail.textContent=message;
-      draw(liveReveal,liveReveal);
+      if (redraw) draw(liveReveal,liveReveal);
     },
+  };
+}
+
+export function mountPackFocus(label) {
+  const dialog=document.createElement('dialog');
+  dialog.className='pack-focus';
+  dialog.setAttribute('aria-label',label);
+  const panel=document.createElement('div');
+  panel.className='pack-focus-panel';
+  const toolbar=document.createElement('div');
+  toolbar.className='pack-focus-toolbar';
+  const title=document.createElement('h2');
+  title.textContent=label;
+  const dismiss=document.createElement('button');
+  dismiss.type='button';
+  dismiss.className='secondary';
+  dismiss.textContent='Close';
+  dismiss.addEventListener('click',()=>dialog.close());
+  toolbar.append(title,dismiss);
+  const host=document.createElement('div');
+  host.className='pack-opening';
+  panel.append(toolbar,host);
+  dialog.append(panel);
+  document.body.append(dialog);
+  const opening=mountPackOpening(host);
+  let current, flight;
+  const isOpen=session=>dialog.open&&session===current;
+
+  dialog.addEventListener('close',()=>{
+    if (dialog.open) return;
+    flight?.cancel();
+    opening.update();
+    current=undefined;
+  });
+
+  return {
+    isOpen,
+    start(session,trigger,view) {
+      flight?.cancel();
+      const origin=trigger.getBoundingClientRect();
+      current=session;
+      opening.update(session,view);
+      if (!dialog.open) dialog.showModal();
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const sleeve=host.querySelector('.pack-sleeve');
+      if (!sleeve?.animate) return;
+      const destination=sleeve.getBoundingClientRect();
+      const container=dialog.getBoundingClientRect();
+      const dx=(origin.left+origin.width/2)-(destination.left+destination.width/2);
+      const dy=(origin.top+origin.height/2)-(destination.top+destination.height/2);
+      const ghost=sleeve.cloneNode(true);
+      ghost.classList.add('pack-focus-flight');
+      ghost.setAttribute('aria-hidden','true');
+      const colors=getComputedStyle(sleeve);
+      ghost.style.setProperty('--pack-light',colors.getPropertyValue('--pack-light'));
+      ghost.style.setProperty('--pack-tint',colors.getPropertyValue('--pack-tint'));
+      Object.assign(ghost.style,{
+        left:(destination.left-container.left+(destination.width-sleeve.offsetWidth)/2)+'px',
+        top:(destination.top-container.top+(destination.height-sleeve.offsetHeight)/2)+'px',
+        width:sleeve.offsetWidth+'px',
+        height:sleeve.offsetHeight+'px',
+      });
+      sleeve.style.visibility='hidden';
+      dialog.append(ghost);
+      const animation=ghost.animate([
+        {transform:'translate('+dx+'px,'+dy+'px) scale(.28) rotate(-24deg)',opacity:.55},
+        {transform:'translate('+dx*.27+'px,'+(dy*.30-32)+'px) scale(1.04) rotate(3deg)',opacity:1,offset:.7},
+        {transform:'translate(0,0) scale(1) rotate(-8deg)',opacity:1},
+      ],{duration:520,easing:'cubic-bezier(.16,1,.3,1)',fill:'both'});
+      flight=animation;
+      animation.onfinish=animation.oncancel=()=>{
+        ghost.remove();
+        sleeve.style.visibility='';
+        if (flight===animation) flight=undefined;
+      };
+    },
+    update(session,view) {
+      if (!isOpen(session)) return;
+      if (view.assigned) flight?.cancel();
+      opening.update(session,view);
+    },
+    close(session) {if (isOpen(session)) dialog.close();},
   };
 }

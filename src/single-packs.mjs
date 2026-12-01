@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ContractFunctionRevertedError, ContractFunctionZeroDataError, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, getAddress, isAddress, parseAbi, zeroAddress } from 'viem';
+import { ContractFunctionRevertedError, ContractFunctionZeroDataError, decodeEventLog, encodeFunctionData, erc20Abi, formatUnits, getAddress, isAddress, parseAbi, parseEventLogs, zeroAddress } from 'viem';
 import { evaluateListing } from './listing.mjs';
 import { fundingBatches } from './funding.mjs';
 import { money } from './economics.mjs';
@@ -266,7 +266,20 @@ export function createSinglePacks({client,factory,cash,listingAssets,localAdapte
     }
     return null;
   }
-  return {list,market,plan,snapshot,settlement,created,verifyFactory,get managedAdapter(){return managedAdapter;},
+  async function purchase(id,wallet,hash) {
+    if (!/^0x[0-9a-f]{64}$/i.test(hash??'')) throw new RangeError('Invalid transaction hash.');
+    const account=castOwner(wallet);
+    const receipt=await client.getTransactionReceipt({hash});
+    if (account===zeroAddress||receipt.status!=='success'||!receipt.to||
+        !same(receipt.to,castOwner(id))||!same(receipt.from,account))
+      throw new RangeError('Select a pack purchase for this wallet and pool.');
+    const pool=await checked(id,receipt.blockNumber);
+    const logs=parseEventLogs({abi:packABI,eventName:'Bought',logs:receipt.logs.filter(log=>same(log.address,pool))})
+      .filter(log=>same(log.args.buyer,account));
+    if (logs.length!==1) throw new RangeError('A confirmed pack purchase event was not found.');
+    return {requestId:String(logs[0].args.requestId)};
+  }
+  return {list,market,plan,snapshot,settlement,created,purchase,verifyFactory,get managedAdapter(){return managedAdapter;},
     get sellerFeeBps(){return sellerFeeBps;}};
 }
 
@@ -290,6 +303,7 @@ export async function startSepoliaSingle({listingAssets,cash,coordinator,keyHash
       return {pools:[...old.pools,...current.pools],salePoolIds:[...old.salePoolIds,...current.salePoolIds]};
     },
     async snapshot(id,wallet) { return (await forId(id)).snapshot(id,wallet); },
+    async purchase(id,wallet,hash) { return (await forId(id)).purchase(id,wallet,hash); },
     async plan(id,wallet,body) { return (body.action==='create'?single:await forId(id)).plan(id,wallet,body); },
     async settlement(id,block) { return (await forId(id)).settlement(id,block); },
   };
