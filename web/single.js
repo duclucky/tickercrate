@@ -1,4 +1,4 @@
-import { createWallet, renderWalletButton } from './wallet.js?v=wallet-status';
+import { createWallet, mountWalletMenu } from './wallet.js?v=wallet-menu';
 import { evaluateListing, templateGroups } from './listing.mjs';
 import { estimateWithSampleCosts, mountHelp, mountListingTemplates, samplePricingText } from './listing-editor.js';
 import { mountPackOpening } from './pack-opening.js';
@@ -9,6 +9,7 @@ const $=id=>document.getElementById(id);
 const get=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const provider=window.ethereum;
 const wallet=createWallet(provider);
+const walletMenu=mountWalletMenu($('single-connect'),{connect,logout});
 const controls=$('single-app');
 const addHelp=mountHelp(controls,{
   'single-actor':'Use the sponsor to list, close and recover. Use a buyer to open a pack.',
@@ -413,7 +414,7 @@ function refreshSelection() {
 function setWalletAccount(next) {
   if (next?.toLowerCase()===account?.toLowerCase()) return false;
   account=next;
-  renderWalletButton($('single-connect'),account);
+  walletMenu(account);
   return true;
 }
 $('single-pool').addEventListener('change',()=>{changeId($('single-pool').value);refreshSelection();});
@@ -422,14 +423,18 @@ $('single-toggle-create').addEventListener('click',()=>{
   editorOpen=!editorOpen;
   editorVisibility();
 });
-$('single-connect').addEventListener('click',async()=>{
+async function connect() {
   try {
     if (setWalletAccount(await wallet.connect())) await refreshSelection();
   }
   catch(error) {status(error.message,true);}
-});
-provider?.on?.('accountsChanged',accounts=>{
-  if (setWalletAccount(accounts[0]??null)&&meta) refreshSelection();
+}
+function logout() {
+  wallet.logout();
+  if (setWalletAccount(null)&&meta) refreshSelection();
+}
+wallet.onAccountChange(next=>{
+  if (setWalletAccount(next)&&meta) refreshSelection();
 });
 $('single-form').addEventListener('submit',async event=>{
   event.preventDefault();
@@ -499,7 +504,7 @@ try {
   $('demo-control').hidden=false;
   $('single-actor').closest('.field-with-help').hidden=testnet();
   $('single-adapter').closest('.field-with-help').hidden=!testnet()||!!meta.managedAdapter;
-  if (testnet()) setWalletAccount((await provider?.request?.({method:'eth_accounts'}).catch(()=>[]))?.[0]??null);
+  if (testnet()) setWalletAccount(await wallet.restore());
   editorVisibility();
   if (meta.assets.length) restore();
   if (meta.defaultAdapter&&!trim('single-adapter')) $('single-adapter').value=meta.defaultAdapter;

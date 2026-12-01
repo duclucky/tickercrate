@@ -60,7 +60,22 @@ small, .muted, .dim { color: var(--muted); }
 .head nav :is(button,.single-mode-link):hover, .segmented button:hover, #inventory-filters button:hover { color: var(--ink); background: var(--surface); }
 .head nav :is([aria-pressed=true],[aria-current=page]), .segmented [aria-pressed=true],#inventory-filters [aria-pressed=true] { color: var(--ink); border-color: var(--line); background: #213150; }
 .head nav #connect { border-color: #526745; color: var(--accent); }
-.site:has(#sponsor-tab[aria-pressed=true]) #connect { display: none; }
+.wallet-control { position: relative; }
+.wallet-control:has(> button[hidden]), .site:has(#sponsor-tab[aria-pressed=true]) .wallet-control { display: none; }
+.wallet-control > button[aria-expanded]::after {
+  content: ""; width: 5px; height: 5px; margin-inline-start: 8px;
+  border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg) translateY(-2px);
+}
+.wallet-menu {
+  position: absolute; z-index: 20; inset-block-start: calc(100% + 6px); inset-inline-end: 0;
+  min-width: 100%; padding: 4px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 8px 24px #0006;
+}
+.wallet-menu button, .head nav .wallet-menu button {
+  width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 6px;
+  color: var(--ink); background: transparent; font-size: .85rem; font-weight: 660;
+}
+.wallet-menu button:hover, .head nav .wallet-menu button:hover { background: var(--input); }
 .network { justify-self: end; color: var(--muted); font: .74rem var(--mono); background: var(--input); border: 1px solid var(--line); border-radius: 24px; padding: 7px 10px; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .network::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 

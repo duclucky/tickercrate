@@ -1,4 +1,4 @@
-import { createWallet, renderWalletButton } from './wallet.js?v=wallet-status';
+import { createWallet, mountWalletMenu } from './wallet.js?v=wallet-menu';
 import { mountListingEditor } from './listing-editor.js';
 import { mountPackOpening } from './pack-opening.js';
 import { mountDexExit } from './dex-exit.js';
@@ -18,6 +18,8 @@ const selectedSeries=()=>$('series-select').value;
 const recipeKey=()=>['packs-series-recipe',seriesState.factory,state.account?.toLowerCase(),selectedSeries()].join(':');
 const escapeHtml=value=>String(value).replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[char]);
 const wallet=createWallet(provider);
+const tradeWallet=mountWalletMenu($('connect'),{connect,logout});
+const sponsorWallet=mountWalletMenu($('connect-sponsor'),{connect,logout,prompt:'Connect sponsor wallet'});
 let listingEditor;
 const stamp=time=>new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(time*1000));
 const quantity=value=>value+' USDC';
@@ -62,12 +64,13 @@ const dexExit=mountDexExit({request:requestSwap,isStale:()=>freshness.stale,asyn
   record(hash);
 },onSettled:()=>refresh()});
 
-function choices(d) {
+function choices(d,currentWallet) {
+  if (state.testnet&&!currentWallet) return state.account?
+    '<p class="dim">Loading wallet details…</p>':'<p class="dim">Connect a Base Sepolia wallet to participate.</p>';
   if (d.status==='Open'&&!d.committed&&d.vrf?.remainingRequests===0)
     return '<p class="dim">New commitments are paused because the shared VRF request budget is exhausted.</p>';
   if (d.status==='Open'&&!d.committed&&d.purchaseEligible===false)
     return '<p class="dim">New commitments are unavailable because this round contains an unlisted asset.</p>';
-  if (state.testnet&&!d.hasWallet) return '<p class="dim">Connect a Base Sepolia wallet to participate.</p>';
   if (d.status==='Open'&&!d.committed) return '<button type="button" class="action" data-action="commit" aria-label="Commit '+quantity(d.price)+'"><span>Commit '+quantity(d.price)+'</span><span aria-hidden="true">→</span></button>';
   if (d.status==='Open') return '<p class="dim">Your commitment is confirmed.</p>';
   if (['Expired','Cancelled'].includes(d.status)&&d.committed&&!d.claimed) return (
@@ -234,20 +237,21 @@ function renderWalletBalance() {
 function setWalletAccount(account) {
   if (state.account?.toLowerCase()!==account?.toLowerCase()) opening.update();
   state.account=account;
-  renderWalletButton($('connect'),account);
-  renderWalletButton($('connect-sponsor'),account,'Connect sponsor wallet');
+  tradeWallet(account);
+  sponsorWallet(account);
   renderWalletBalance();
 }
 
 function render() {
   const d=state.data;
   if (!d) return;
+  const currentWallet=state.testnet?d.hasWallet&&d.address.toLowerCase()===state.account?.toLowerCase():d.buyer===state.buyer;
   renderWalletBalance();
   const visibleRounds=seriesView?state.rounds.filter(round=>round.series===seriesView):state.rounds;
   const optionsKey=JSON.stringify(visibleRounds.map(({id,title})=>[id,title]));
   const ledgerOptionsKey=JSON.stringify([state.rounds,state.id]);
   $('series-link').hidden=!d.series;
-  $('round-notice').hidden=!noticeKey||!d.committed||!state.account||!d.commitTerms||d.state===6;
+  $('round-notice').hidden=!noticeKey||!currentWallet||!d.committed||!state.account||!d.commitTerms||d.state===6;
   if (!$('round-notice').hidden) {
     try {
       $('round-notice').textContent=localStorage.getItem(noticeStorageKey(state.account,d.id))?
@@ -272,7 +276,6 @@ function render() {
   if (rounds.value!==state.id) rounds.value=state.id;
   rounds.parentElement.hidden=!visibleRounds.length;
   rounds.disabled=state.busy;
-  const currentWallet=state.testnet?d.hasWallet&&d.address.toLowerCase()===state.account?.toLowerCase():d.buyer===state.buyer;
   const currentRound=d.id===state.id;
   const assigned=currentWallet&&currentRound&&d.assignment?'<div class="assignment"><p class="dim">Lot '+
     d.assignment.index+(d.assignment.bid==='0'?'':' · '+quantity(d.assignment.bid)+' fixed bid')+'</p><ul>'+
@@ -300,7 +303,7 @@ function render() {
     (assigned&&d.commitTerms?'<p><a href="/api/round/proof?id='+encodeURIComponent(d.id)+'" target="_blank" rel="noopener">Verify allocation</a></p>':'')+
     (assigned&&d.activeBid?'<p class="dim">Cash bid expires '+stamp(d.buybackUntil)+'</p>':'')+
     (state.testnet&&d.vrf.requestId?'<p class="mono dim">VRF request '+d.vrf.requestId+'</p>':'')+
-    '<div class="round-controls">'+(open?cashPreview(d.cashOutcomes):'')+'<div class="round-actions actions">'+choices(d)+
+    '<div class="round-controls">'+(open?cashPreview(d.cashOutcomes):'')+'<div class="round-actions actions">'+choices(d,currentWallet)+
     (swap?'<button type="button" class="action alt" id="group-dex-swap">Swap to USDC</button>':'')+'</div></div>'+
     (state.testnet?'<a class="contract-link" href="https://sepolia.basescan.org/address/'+d.contract+'" target="_blank" rel="noopener noreferrer">View round contract ↗</a>':''));
   if (settlementChanged&&cashOpen) {
@@ -317,9 +320,9 @@ function render() {
     (d.sellerFeeBps?'<dt>Accrued platform fees</dt><dd>'+quantity(d.ledger.platformFee)+'</dd>':'')+
     '<dt>Withdrawable cash</dt><dd>'+quantity(d.ledger.free)+
     '</dd><dt>Lots awaiting recovery</dt><dd>'+d.ledger.recoverable+'</dd><dt>Lots recovered</dt><dd>'+d.ledger.recovered+'</dd></dl>'+
-    '<div class="actions">'+(d.ledger.recoverable&&(!state.testnet||d.hasWallet)?'<button type="button" class="secondary" data-action="recover">Return stock to inventory</button>':'')+
-    (Number(d.ledger.free)>0&&(!state.testnet||d.isSponsor)?'<button type="button" class="secondary" data-action="withdraw">Withdraw available USDC</button>':'')+
-    (state.testnet&&d.hasWallet&&d.status==='Expired'?'<button type="button" class="secondary" data-action="cancel">Finalize expired round</button>':'')+'</div>'+
+    '<div class="actions">'+(d.ledger.recoverable&&(!state.testnet||currentWallet)?'<button type="button" class="secondary" data-action="recover">Return stock to inventory</button>':'')+
+    (Number(d.ledger.free)>0&&(!state.testnet||(currentWallet&&d.isSponsor))?'<button type="button" class="secondary" data-action="withdraw">Withdraw available USDC</button>':'')+
+    (state.testnet&&currentWallet&&d.status==='Expired'?'<button type="button" class="secondary" data-action="cancel">Finalize expired round</button>':'')+'</div>'+
     '<p class="mono" id="ledger-block"></p>');
   if (ledgerChanged||$('ledger-select').dataset.rounds!==ledgerOptionsKey) {
     const selector=document.createElement('select');
@@ -653,16 +656,22 @@ $('wallet').addEventListener('change',()=>{
   sessionStorage.setItem('packs-wallet',String(state.buyer));
   refresh();
 });
-async function connect() {
+async function updateWallet(account) {
+  setWalletAccount(account);
+  if (state.data) render();
   try {
-    setWalletAccount(await wallet.connect());
-    if (state.testnet&&state.view==='sponsor') await loadSeries();
-    await refresh(); await loadWalletPacks(); listingEditor?.sync();
-  }
+    await Promise.all([loadWalletPacks(),refresh(state.busy),state.view==='sponsor'?loadSeries():null]);
+  } catch(error) {showStatus(error.message,true);}
+  listingEditor?.sync();
+}
+async function connect() {
+  try {await updateWallet(await wallet.connect());}
   catch(error) {showStatus(error.message,true);}
 }
-$('connect').addEventListener('click',connect);
-$('connect-sponsor').addEventListener('click',connect);
+function logout() {
+  wallet.logout();
+  updateWallet(null);
+}
 const lotInspector=$('lot-inspector');
 const lotInspectorPanel=$('lot-inspector-panel');
 let inspectorTrigger;
@@ -831,21 +840,14 @@ try {
     $('connect-sponsor').hidden=false;
     $('network').textContent='Base Sepolia · Testnet';
     $('environment').textContent='Base Sepolia · Test assets · Chainlink VRF v2.5';
-    const accounts=await provider?.request?.({method:'eth_accounts'}).catch(()=>[])??[];
-    setWalletAccount(accounts[0]??null);
+    setWalletAccount(await wallet.restore());
     if ('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window) {
       api('/api/notices').then(({publicKey})=>{
         noticeKey=publicKey;
         if (state.data) render();
       }).catch(()=>{});
     }
-    provider?.on?.('accountsChanged',async accounts=>{
-      setWalletAccount(accounts[0]??null);
-      try {
-        if (state.view==='sponsor') await loadSeries();
-        await refresh(); await loadWalletPacks();
-      } catch(error) {showStatus(error.message,true);}
-    });
+    wallet.onAccountChange(updateWallet);
   } else {
     if (!Number.isInteger(state.buyer)||state.buyer<1||state.buyer>latest.walletCount) state.buyer=50;
     for (let i=1;i<=latest.walletCount;i++) $('wallet').add(new Option('Wallet '+i,String(i),undefined,i===state.buyer));
