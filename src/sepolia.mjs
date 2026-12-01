@@ -93,20 +93,23 @@ export async function startSepolia({url=process.env.BASE_SEPOLIA_RPC_URL, addres
   const catalog=factory?makeCatalog(factory,factoryBlock,managedAdapter):null;
   const legacy=legacyFactory?makeCatalog(legacyFactory,legacyBlock):null;
   const sellerFeeBps=catalog?Number(await optionalLimit(catalog.address,'sellerFeeBps')):0;
-  const discovered=new Map();
+  let discovered=new Map();
   let catalogRefresh;
   async function scanCatalogs() {
     if (!catalog) return;
     const [current,previous]=await Promise.all([catalog.sync(),legacy?.sync()]);
-    const entries=new Map([...(previous??[]),...current]);
-    for (const key of discovered.keys()) if (!entries.has(key)) discovered.delete(key);
-    for (const [key,meta] of entries) {
-      const series=current.has(key)?meta.series:null;
-      if (discovered.get(key)?.title!==meta.title||discovered.get(key)?.series!==series||
-          discovered.get(key)?.edition!==meta.edition) {
-        discovered.set(key,{...await loadRound(meta.address,meta.title,true),series,edition:meta.edition});
-      }
+    const entries=[...new Map([...(previous??[]),...current])];
+    const confirmed=new Map();
+    for (let i=0;i<entries.length;i+=3) {
+      const batch=await Promise.all(entries.slice(i,i+3).map(async ([key,meta])=>{
+        const series=current.has(key)?meta.series:null;
+        const known=discovered.get(key);
+        if (known?.title===meta.title&&known.series===series&&known.edition===meta.edition) return [key,known];
+        return [key,{...await loadRound(meta.address,meta.title,true),series,edition:meta.edition}];
+      }));
+      for (const [key,round] of batch) confirmed.set(key,round);
     }
+    discovered=confirmed;
   }
   async function refreshCatalog() {
     catalogRefresh??=scanCatalogs().finally(()=>{catalogRefresh=undefined;});
@@ -115,39 +118,48 @@ export async function startSepolia({url=process.env.BASE_SEPOLIA_RPC_URL, addres
   async function subscription(round,block) {
     const managed=!!managedAdapter&&eq(round.adapter,managedAdapter);
     try {
-      const [balance,nativeBalance,,owner,consumers]=await get(coordinator,coordinatorAbi,'getSubscription',[round.subscription],block);
+      const [[balance,nativeBalance,,owner,consumers],remainingRequests]=await Promise.all([
+        get(coordinator,coordinatorAbi,'getSubscription',[round.subscription],block),
+        managed?readRequestBudget(client,round.adapter,block):null,
+      ]);
       const added=consumers.some(a=>eq(a,round.adapter));
       const funded=(round.native?nativeBalance:balance)>0n;
-      const remainingRequests=managed?await readRequestBudget(client,round.adapter,block):null;
       return {id:String(round.subscription),owner,payment:round.native?'ETH':'LINK',added,funded,managed,remainingRequests};
     } catch {
       return {id:String(round.subscription),payment:round.native?'ETH':'LINK',added:false,funded:false,managed,unavailable:true};
     }
   }
+  const indexedRound=id=>discovered.get(id.toLowerCase())??rounds.get(id.toLowerCase());
   function roundFor(id) {
-    const round=discovered.get(id.toLowerCase())??rounds.get(id.toLowerCase());
+    const round=indexedRound(id);
     if (!round) throw new RangeError('Select a configured Base Sepolia campaign.');
     return round;
   }
-  async function snapshot(id,wallet) {
-    await refreshCatalog();
+  async function snapshot(id,wallet,{preferIndexed=false}={}) {
+    if (!preferIndexed||!indexedRound(id)) await refreshCatalog();
     const round=roundFor(id), account=viewAccount(wallet);
+    const hasWallet=account!==zeroAddress;
     const block=await client.getBlock();
     const from=(method,args)=>packRead(round.address,method,args,block.number);
     const [state,lotCount,count,threshold,price,deadline,until,requestId,assigned,committed,claimed,refund,buyback,pool,balance,sub,terms,platformFee]=
       await Promise.all([
         from('state'),from('lotCount'),from('committedCount'),from('threshold'),from('packPrice'),from('deadline'),
-        from('buybackUntil'),from('requestId'),from('assignment',[account]),from('committed',[account]),from('claimed',[account]),
+        from('buybackUntil'),from('requestId'),hasWallet?from('assignment',[account]):0n,
+        hasWallet?from('committed',[account]):false,hasWallet?from('claimed',[account]):false,
         from('refundLiability'),from('buybackLiability'),get(sepoliaUsdc,erc20Abi,'balanceOf',[round.address],block.number),
-        get(sepoliaUsdc,erc20Abi,'balanceOf',[account],block.number),subscription(round,block.number),
+        hasWallet?get(sepoliaUsdc,erc20Abi,'balanceOf',[account],block.number):0n,subscription(round,block.number),
         round.guarded?from('commitTerms'):null,round.sellerFeeBps?from('platformFeesAccrued'):0n,
       ]);
     if (lotCount>100n) throw new Error('Campaign inventory exceeds the supported size.');
     const [randomnessExpired,randomnessDeadline]=round.timeout&&[2,3].includes(state)
       ?await Promise.all([from('randomnessExpired'),from('randomnessDeadline')]):[false,0n];
     const drawReady=state===3 && !randomnessExpired && (await adapterRead(round.adapter,'draws',[requestId],block.number))[1];
-    const rawLots=await Promise.all(Array.from({length:Number(lotCount)},(_,i)=>from('lots',[BigInt(i)])));
-    const compositions=await Promise.all(rawLots.map((lot,index)=>readAssets(round,index,lot,block.number)));
+    const indexes=Array.from({length:Number(lotCount)},(_,i)=>BigInt(i));
+    const [rawLots,baskets]=await Promise.all([
+      Promise.all(indexes.map(index=>from('lots',[index]))),
+      round.supportsBaskets?Promise.all(indexes.map(index=>from('lotAssets',[index]))):null,
+    ]);
+    const compositions=baskets??rawLots.map(([token,amount])=>[{token,amount}]);
     const inventoryTokens=[...new Set(compositions.flatMap(assets=>assets.map(asset=>asset.token)))];
     const purchaseEligible=!dexOnly||inventoryTokens.every(token=>catalogAssets.has(token.toLowerCase()));
     if (!dexOnly) await Promise.all(inventoryTokens.map(identify));
@@ -188,7 +200,7 @@ export async function startSepolia({url=process.env.BASE_SEPOLIA_RPC_URL, addres
     const over=state===5||state===6;
     const liveBuyback=state===5&&!withinBidWindow?0n:buyback;
     const recovery=over?rawLots.findIndex(lot=>!lot[5]&&(!lot[3]||lot[4])):-1;
-    return {id:round.id,title:round.title,address:account,hasWallet:account!==zeroAddress,chainId:84532,state,
+    return {id:round.id,title:round.title,address:account,hasWallet,chainId:84532,state,
       block:Number(block.number),timestamp:Number(block.timestamp),deadline:Number(deadline),
       status:randomnessExpired||(state===1&&block.timestamp>=deadline)?'Expired':states[state],
       contract:round.address,sponsor:round.sponsor,isSponsor:eq(account,round.sponsor),count:Number(count),threshold,price:money(price),

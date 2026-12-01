@@ -693,8 +693,22 @@ test('Sepolia adapter exposes wallet-signed funding and permissionless VRF steps
       const sitePort=String(probe.address().port);
       await new Promise(resolve=>probe.close(resolve));
       const origin='http://127.0.0.1:'+sitePort;
+      let delayedCatalog;
+      const rpcProxy=httpServer(async (req,res)=>{
+        let body='';
+        for await (const chunk of req) body+=chunk;
+        const calls=JSON.parse(body);
+        if ([calls].flat().some(call=>call.method==='eth_getLogs')) await delayedCatalog;
+        const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body})
+          .catch(()=>null);
+        if (!response) {res.writeHead(502);res.end();return;}
+        res.writeHead(response.status,{'Content-Type':'application/json'});
+        res.end(await response.text());
+      });
+      await new Promise(resolve=>rpcProxy.listen(0,'127.0.0.1',resolve));
+      const browserRpc='http://127.0.0.1:'+rpcProxy.address().port;
       const app=spawn(process.execPath,['src/server.mjs','--sepolia'],{stdio:'inherit',windowsHide:true,
-        env:{...process.env,PACKS_PORT:sitePort,BASE_SEPOLIA_RPC_URL:url,PACKS_CAMPAIGNS:'',
+        env:{...process.env,PACKS_PORT:sitePort,BASE_SEPOLIA_RPC_URL:browserRpc,PACKS_CAMPAIGNS:'',
           PACKS_SERIES_FACTORY:managedFactory.address,PACKS_SERIES_FACTORY_BLOCK:managedOptions.factoryBlock,
           PACKS_SINGLE_FACTORY:managedSingleFactory.address,PACKS_LEGACY_SERIES_FACTORY:factory.address,
           PACKS_LEGACY_SERIES_FACTORY_BLOCK:factoryBlock,PACKS_LEGACY_SINGLE_FACTORY:singleFactory.address,
@@ -706,6 +720,21 @@ test('Sepolia adapter exposes wallet-signed funding and permissionless VRF steps
           await new Promise(resolve=>setTimeout(resolve,100));
         }
         await write(cash,'mint',[sponsor,10_000_000n]);
+        let releaseCatalog;
+        delayedCatalog=new Promise(resolve=>{releaseCatalog=resolve;});
+        try {
+          const recent=await Promise.all(['/api/rounds','/api/round?id='+edition].map(async path=>{
+            const response=await fetch(origin+path,{signal:AbortSignal.timeout(2500)});
+            assert.equal(response.status,200);
+            return response.json();
+          }));
+          assert(recent[0].rounds.some(round=>round.id===edition));
+          assert.equal(recent[1].id,edition);
+          assert.equal(recent[1].status,'Allocated');
+        } finally {releaseCatalog();delayedCatalog=undefined;}
+        const history=await fetch(origin+'/api/wallet/packs?wallet='+buyer);
+        assert.equal(history.status,200);
+        assert((await history.json()).packs.some(pack=>pack.id===edition&&pack.status==='Stock claimed'));
         const cutoff=(await client.getBlock()).timestamp+7_200n;
         const output=await new Promise((resolve,reject)=>{
           const edge=spawn('python',['tests/platform-browser.py',origin,url,sponsor,buyer,String(cutoff),''],
@@ -717,7 +746,7 @@ test('Sepolia adapter exposes wallet-signed funding and permissionless VRF steps
           edge.once('exit',code=>code===0?resolve(output.trim()):reject(new Error(output)));
         });
         t.diagnostic(output);
-      } finally { app.kill(); }
+      } finally { app.kill();rpcProxy.close(); }
     }
   } finally {
     node.kill();

@@ -82,6 +82,19 @@ const dex=testnet?createV3Exit({client:chain.client,cash:sepoliaUsdc,contracts:s
 const dexAssets=testnet?chain.listingAssets:chain.singleAssets;
 const mcp=testnet?createTickerCrateMcp({chain,single,dex,dexOnly,
   origin:publicOrigin?.origin??'http://127.0.0.1:'+port}):null;
+const roundRoutes=new Set(['/api/round','/api/round/proof','/api/dex/swap','/api/listing/prepare','/api/prepare']);
+
+let browseIndexReady=false, browseIndexRefresh, nextBrowseScan=0;
+function browseCatalog() {
+  if (!chain.refreshCatalog) return;
+  if (!browseIndexRefresh&&(!browseIndexReady||Date.now()>=nextBrowseScan)) {
+    nextBrowseScan=Date.now()+8_000;
+    browseIndexRefresh=chain.refreshCatalog().then(()=>{browseIndexReady=true;})
+      .finally(()=>{browseIndexRefresh=undefined;});
+    if (browseIndexReady) browseIndexRefresh.catch(error=>console.warn('Browse catalog refresh:',error.name));
+  }
+  if (!browseIndexReady) return browseIndexRefresh;
+}
 
 async function checkedDraft(body,kind='group',contract) {
   const draft={...body,dexOnly};
@@ -141,8 +154,10 @@ const server=createServer(async (req,res)=>{
       res.setHeader('Cache-Control','no-store');
       return await mcp(req,res);
     }
-    if (route.startsWith('/api/')&&!route.startsWith('/api/single')) await chain.refreshCatalog?.();
-    const id=url.searchParams.get('id')||(testnet?chain.list()[0]?.id:'opening')||'';
+    const requestedId=url.searchParams.get('id');
+    if (route==='/api/rounds'||route==='/api/series') await browseCatalog();
+    if (testnet&&!requestedId&&roundRoutes.has(route)&&!chain.list().length) await browseCatalog();
+    const id=requestedId||(testnet?chain.list()[0]?.id:'opening')||'';
     const buyer=testnet?url.searchParams.get('wallet'):Number(url.searchParams.get('buyer')||50);
     if (req.method==='GET') {
       if (route==='/api/singles') return json(res,200,{enabled:!!single,pools:single?await single.list():[],
@@ -150,18 +165,27 @@ const server=createServer(async (req,res)=>{
         sellerFeeBps:single?.sellerFeeBps??0,defaultAdapter,managedAdapter:single?.managedAdapter??null});
       if (single&&route==='/api/single') return json(res,200,await single.snapshot(id,testnet?buyer:chain.singleActor(buyer)));
       if (single&&route==='/api/single/transaction') return json(res,200,await single.created(url.searchParams.get('hash')));
-      if (route==='/api/wallet/packs'&&testnet) return json(res,200,await chain.walletPacks(buyer,{
-        offset:Number(url.searchParams.get('offset')??0),
-      }));
+      if (route==='/api/wallet/packs'&&testnet) {
+        await chain.refreshCatalog();
+        return json(res,200,await chain.walletPacks(buyer,{offset:Number(url.searchParams.get('offset')??0)}));
+      }
       if (route==='/api/notices') return json(res,200,{publicKey:notices?.publicKey??null});
-      if (route==='/api/series/transaction'&&chain.catalog) return json(res,200,{result:await chain.catalog.result(url.searchParams.get('hash'))});
+      if (route==='/api/series/transaction'&&chain.catalog) {
+        const result=await chain.catalog.result(url.searchParams.get('hash'));
+        if (result?.campaign&&!chain.list().some(round=>round.id===result.campaign)) await chain.refreshCatalog();
+        return json(res,200,{result});
+      }
       if (route==='/api/series') return json(res,200,{enabled:Boolean(chain.catalog),factory:chain.catalog?.address,
         series:chain.catalog?.list()??[],defaultAdapter,managedAdapter:chain.managedAdapter??null});
       const seriesMatch=route.match(/^\/api\/series\/(\d+)(?:\/editions)?$/);
-      if (seriesMatch&&chain.catalog) return json(res,200,await chain.describeSeries(seriesMatch[1]));
+      if (seriesMatch&&chain.catalog) {
+        await chain.refreshCatalog();
+        return json(res,200,await chain.describeSeries(seriesMatch[1]));
+      }
       if (route==='/api/rounds') return json(res,200,{rounds:chain.list(),walletCount:chain.walletCount,
-        listingAssets:chain.listingAssets,mode:testnet?'sepolia':'local',dex:!!dex,dexOnly,sellerFeeBps:chain.sellerFeeBps});
-      if (route==='/api/round') return json(res,200,await chain.snapshot(id,buyer));
+        listingAssets:chain.listingAssets,mode:testnet?'sepolia':'local',dex:!!dex,dexOnly,sellerFeeBps:chain.sellerFeeBps,
+        seriesEnabled:!!chain.catalog,singleEnabled:!!single});
+      if (route==='/api/round') return json(res,200,await chain.snapshot(id,buyer,{preferIndexed:true}));
       if (route==='/api/round/proof') return json(res,200,await chain.proof(id));
       if (route==='/api/receipt'&&testnet) return json(res,200,{status:await chain.receive(url.searchParams.get('hash'))});
       if (files.has(route)) {
@@ -186,6 +210,7 @@ const server=createServer(async (req,res)=>{
       if (testnet) {
         if (notices&&route==='/api/notices/challenge') {
           const body=await input(req);
+          await chain.refreshCatalog();
           if (!chain.list().some(round=>round.id===String(body.campaign).toLowerCase()))
             throw new RangeError('Select a confirmed campaign.');
           return json(res,200,notices.challenge(body));
@@ -221,6 +246,7 @@ const server=createServer(async (req,res)=>{
   }
 });
 server.on('error',error=>{chain.close();notices?.close();console.error(error.message);process.exitCode=1;});
+Promise.resolve(browseCatalog()).catch(error=>console.warn('Initial browse catalog:',error.name));
 server.listen(port,host,()=>console.log('TickerCrate listening on '+host+':'+port));
 for (const signal of ['SIGINT','SIGTERM']) {
   process.once(signal,()=>{chain.close();notices?.close();server.close();});

@@ -376,6 +376,7 @@ function view(which) {
   if (which==='sponsor') params.set('view','create');
   else params.delete('view');
   history.replaceState(null,'',params.size?'?'+params:location.pathname);
+  if (which==='sponsor'&&state.testnet) loadSeries().catch(error=>showStatus(error.message,true));
 }
 function toggleBusy(busy) {
   state.busy=busy;
@@ -654,7 +655,7 @@ $('wallet').addEventListener('change',()=>{
 async function connect() {
   try {
     setWalletAccount(await wallet.connect());
-    if (state.testnet) await loadSeries();
+    if (state.testnet&&state.view==='sponsor') await loadSeries();
     await refresh(); await loadWalletPacks(); listingEditor?.sync();
   }
   catch(error) {showStatus(error.message,true);}
@@ -812,7 +813,7 @@ document.addEventListener('click',event=>{
 $('rounds').addEventListener('change',event=>selectRound(event.currentTarget.value));
 try {
   const latest=await api('/api/rounds');
-  api('/api/singles').then(({enabled})=>{$('single-mode-link').hidden=!enabled;}).catch(()=>{});
+  $('single-mode-link').hidden=!latest.singleEnabled;
   state.testnet=latest.mode==='sepolia';
   state.dex=latest.dex;
   state.dexOnly=latest.dexOnly;
@@ -831,9 +832,6 @@ try {
     $('environment').textContent='Base Sepolia · Test assets · Chainlink VRF v2.5';
     const accounts=await provider?.request?.({method:'eth_accounts'}).catch(()=>[])??[];
     setWalletAccount(accounts[0]??null);
-    loadSeries().catch(error=>{
-      if (state.view==='sponsor') showStatus(error.message,true);
-    });
     if ('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window) {
       api('/api/notices').then(({publicKey})=>{
         noticeKey=publicKey;
@@ -842,7 +840,10 @@ try {
     }
     provider?.on?.('accountsChanged',async accounts=>{
       setWalletAccount(accounts[0]??null);
-      try {await loadSeries(); await refresh(); await loadWalletPacks();} catch(error) {showStatus(error.message,true);}
+      try {
+        if (state.view==='sponsor') await loadSeries();
+        await refresh(); await loadWalletPacks();
+      } catch(error) {showStatus(error.message,true);}
     });
   } else {
     if (!Number.isInteger(state.buyer)||state.buyer<1||state.buyer>latest.walletCount) state.buyer=50;
@@ -854,15 +855,15 @@ try {
       ?state.data.sellerFeeBps??0:latest.sellerFeeBps??0,
     reservePolicy:()=>newEdition&&selectedSeries()?($('series-reduced').checked?'top-k':'full'):state.data?.reservePolicy??'full'});
   view(state.view);
-  await loadWalletPacks();
   if (state.id) await refresh();
-  else showStatus(seriesView?'No confirmed editions in this series yet.':seriesState.enabled?'Select Create to start a series.':'No campaign is configured.');
+  else showStatus(seriesView?'No confirmed editions in this series yet.':latest.seriesEnabled?'Select Create to start a series.':'No campaign is configured.');
+  loadWalletPacks();
   let polling=false;
   setInterval(async ()=>{
     if (polling||state.busy||document.hidden) return;
     polling=true;
     try {
-      if (state.testnet&&seriesState.enabled) {
+      if (state.testnet&&latest.seriesEnabled) {
         const rounds=(await api('/api/rounds')).rounds;
         catalogRefresh=JSON.stringify(rounds)!==JSON.stringify(state.rounds);
         state.rounds=rounds;
