@@ -129,11 +129,31 @@ with sync_playwright() as playwright:
         single.close()
     single = context.new_page()
     active = buyer
-    single.goto(origin + "/single")
+    catalog_path = "**/api/singles?view=market"
+    pending_catalog = []
+    catalog_requests = []
+
+    def count_catalog(request):
+        if request.url.endswith("/api/singles?view=market"):
+            catalog_requests.append(request)
+
+    single.on("request", count_catalog)
+    single.route(catalog_path, lambda route: pending_catalog.append(route))
+    with single.expect_request(catalog_path):
+        single.goto(origin + "/single", wait_until="domcontentloaded")
+    single.wait_for_function("document.querySelector('#single-actor').dataset.helpAttached")
+    expect(single.locator("#single-form")).to_be_hidden()
+    expect(single.locator("#single-actor")).to_be_hidden()
+    expect(single.get_by_text("Loading pools…", exact=True)).to_be_visible()
+    loading_width = single.locator(".single-grid").bounding_box()["width"]
+    pending_catalog[0].fulfill(response=pending_catalog[0].fetch())
+    single.unroute(catalog_path)
     expect(single.get_by_role("link", name="Group Packs", exact=True)).to_be_visible()
     open_pools = single.locator("#single-pool")
     past_pools = single.locator("#single-past-pool")
     expect(open_pools).to_have_value(managed_pool)
+    assert len(catalog_requests) == 1, "Single fetched the market catalog twice during startup"
+    assert abs(single.locator(".single-grid").bounding_box()["width"] - loading_width) < 1
     expect(open_pools.locator(f'option[value="{closed_pool}"]')).to_have_count(0)
     expect(past_pools).to_be_hidden()
     single.get_by_text("Pool history and drafts", exact=True).click()
@@ -144,6 +164,24 @@ with sync_playwright() as playwright:
     purchase = single.get_by_role("button", name="Open pack for 1 USDC")
     expect(purchase).to_be_enabled()
     check_account_binding(single, "**/api/single/action?*", purchase, single.locator("#single-status"), sponsor)
+    randomness_delivered = False
+
+    def pending_order(route):
+        response = route.fetch()
+        snapshot = response.json()
+        order = snapshot["orders"][0]
+        snapshot.update(head=order["index"], pending=1, ready=randomness_delivered, block=snapshot["block"] + int(randomness_delivered))
+        order.update(outcome=0, lot=None, active=False)
+        route.fulfill(response=response, json=snapshot)
+
+    detail_path = "**/api/single?*"
+    single.route(detail_path, pending_order)
+    single.goto(origin + "/single?pool=" + managed_pool)
+    expect(single.get_by_text("Waiting for Chainlink VRF", exact=True)).to_be_visible()
+    randomness_delivered = True
+    expect(single.get_by_text("Randomness received. Allocating basket…", exact=True)).to_be_visible(timeout=10000)
+    single.unroute(detail_path)
+
     def empty_market(route):
         response = route.fetch()
         catalog = response.json()

@@ -254,7 +254,12 @@ function renderOrders() {
       list.prepend(item);
     }
     const refundedOrExpiring=order.canRefund||order.outcome>=4;
-    row.opening.update(order.requestId,{waiting:refundedOrExpiring?undefined:'Waiting for Chainlink VRF',assigned:order.lot?.assets});
+    let waiting;
+    if (!refundedOrExpiring&&order.outcome===0) {
+      if (order.index>pool.head) waiting='Queued behind earlier openings';
+      else waiting=pool.ready?'Randomness received. Allocating basket…':'Waiting for Chainlink VRF';
+    }
+    row.opening.update(order.requestId,{waiting,assigned:order.lot?.assets});
     const detailKey=JSON.stringify([order.requestId,order.outcome,order.active,order.until,order.lot?.bid,order.canRefund]);
     if (row.detailKey!==detailKey) {
       const details=[get('p','VRF request '+order.requestId)];
@@ -522,8 +527,7 @@ try {
   $('single-network').textContent=testnet()?'Base Sepolia':'Local Anvil';
   $('single-connect').hidden=!testnet();
   $('single-toggle-create').hidden=!testnet()||!meta.enabled;
-  $('demo-control').hidden=false;
-  $('single-actor').closest('.field-with-help').hidden=testnet();
+  $('demo-control').hidden=testnet();
   $('single-adapter').closest('.field-with-help').hidden=!testnet()||!!meta.managedAdapter;
   if (testnet()) setWalletAccount(await wallet.restore());
   editorVisibility();
@@ -544,13 +548,17 @@ try {
   if (starterLoaded) $('single-template-choice').value='one';
   estimate();
   if (!meta.enabled) status('Single-pack pools are awaiting factory deployment on this network.');
-  await refresh(true);
+  if (!selection&&meta.salePoolIds?.length) changeId(meta.salePoolIds.at(-1));
+  await refresh();
   let polling=false;
   setInterval(async ()=>{
     if (polling||busy||document.hidden) return;
     polling=true;
-    try { await refresh(true); }
+    try { await refresh(!pool?.orders.some(order=>order.outcome===0)); }
     catch { /* The availability banner is updated by refresh. */ }
     finally { polling=false; }
   },5000);
-} catch(error) {status(error.message,true);}
+} catch(error) {
+  if ($('single-loading')) $('single-overview').replaceChildren(get('p','Unable to load pools. Reload to try again.'));
+  status(error.message,true);
+} finally { $('single-market').setAttribute('aria-busy','false'); }

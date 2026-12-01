@@ -605,11 +605,11 @@ button.field-help-button { display: grid; place-items: center; flex: none; width
   border-radius: 8px; color: var(--ink); background: #1d304b; box-shadow: 0 6px 14px #0006; font-size: .8rem; line-height: 1.42; }
 
 .single-hero { margin-bottom: 13px; }
-.single-wallet-bar { justify-content: end; }
+.single-wallet-bar { justify-content: end; min-height: 40px; }
 #single-pool-history { margin-block: 9px; color: var(--muted); }
 #single-pool-history summary { padding-block: 6px; }
 #single-pool-history label { margin-block: 6px 10px; }
-#single-app .single-wallet-bar .field-with-help:has(#single-actor) { width: min(215px,100%); }
+#single-app #demo-control { width: min(215px,100%); }
 .single-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.08fr); gap: 16px; margin-top: 13px; align-items: start; }
 #single-app.shop-only .single-grid { grid-template-columns: minmax(0,1fr); max-width: 950px; }
 .single-grid h2 { margin-bottom: 12px; }
@@ -620,6 +620,7 @@ button.field-help-button { display: grid; place-items: center; flex: none; width
 .single-offer > div strong { font-size: 1.6rem; letter-spacing: -.04em; }
 .single-offer dl { grid-column: 1/-1; margin: 0; }
 .single-empty { border: 1px dashed #4a6284; border-radius: 10px; padding: 16px; color: var(--muted); background: var(--input); }
+#single-loading { min-height: 136px; }
 #single-app .single-empty h3 { margin: 0 0 4px; color: var(--ink); }
 .single-inventory { padding: 0; list-style: none; }
 .single-inventory li { padding: 7px 9px; border-radius: 6px; background: var(--input); }

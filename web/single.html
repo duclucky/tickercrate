@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Single packs | TickerCrate</title>
-  <link rel="stylesheet" href="/style.css?v=single-market">
-  <script type="module" src="/single.js?v=single-market"></script>
+  <link rel="stylesheet" href="/style.css?v=single-loading">
+  <script type="module" src="/single.js?v=single-loading"></script>
 </head>
 <body>
 <header class="site"><div class="shell head">
@@ -13,19 +13,19 @@
   <nav aria-label="Views"><a class="single-mode-link" href="/">Group Packs</a><a class="single-mode-link" href="/single" aria-current="page">Single Packs</a><a class="single-mode-link" href="/?view=create">Create</a></nav>
   <p class="network" id="single-network">Loading</p>
 </div></header>
-<main class="shell" id="single-app">
+<main class="shell shop-only" id="single-app">
   <div class="single-hero market-heading">
     <div class="hero-copy"><h1>Single stock packs</h1><p>Buy one pack as inventory is available. Your draw starts after you pay.</p></div>
   </div>
   <div class="listing-heading single-wallet-bar">
     <button id="single-toggle-create" type="button" class="secondary" aria-controls="single-form" aria-expanded="false" hidden>List a pool</button>
     <button id="single-connect" type="button" class="secondary" hidden>Connect wallet</button>
-    <label id="demo-control" hidden>Demo wallet <select id="single-actor"><option value="0">Sponsor</option><option value="1">Buyer 1</option><option value="2">Buyer 2</option></select></label>
+    <div id="demo-control" hidden><label>Demo wallet <select id="single-actor"><option value="0">Sponsor</option><option value="1">Buyer 1</option><option value="2">Buyer 2</option></select></label></div>
   </div>
   <p role="status" id="single-status"></p>
   <p id="single-freshness" class="snapshot-warning" role="status" hidden></p>
   <div class="single-grid">
-    <section class="panel" aria-labelledby="single-pool-title">
+    <section class="panel" id="single-market" aria-labelledby="single-pool-title" aria-busy="true">
       <h2 id="single-pool-title">Browse pools and orders</h2>
       <div id="single-market-picker" hidden><label>Open pools <select id="single-pool"></select></label></div>
       <details id="single-pool-history" hidden>
@@ -33,7 +33,7 @@
         <label>Past pool or draft <select id="single-past-pool"></select></label>
       </details>
       <div id="single-round">
-        <div id="single-overview"></div>
+        <div id="single-overview"><p class="single-empty" id="single-loading" role="status">Loading pools…</p></div>
         <div id="single-orders" hidden>
           <h3>Your openings</h3>
           <div id="single-order-list"></div>
@@ -42,7 +42,7 @@
         <div id="single-inventory"></div>
       </div>
     </section>
-    <form class="panel" id="single-form" novalidate aria-labelledby="single-create-title">
+    <form class="panel" id="single-form" novalidate aria-labelledby="single-create-title" hidden>
       <h2 id="single-create-title">List single packs</h2>
       <section class="listing-template" id="single-template" hidden>
         <label for="single-template-choice">Basket template</label>

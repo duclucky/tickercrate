@@ -77,10 +77,14 @@ test('Base Sepolia reads recover through a chain-validated backup when the prima
 
 test('read-only settlement reports ready and waiting work without a signer or journal',async ()=>{
   const rows=[{id:'group'},{id:'single:pool'},{id:'finished'}];
+  let started=0;
   const report=await observeSettlement({
     chain:{refreshCatalog:async()=>{},list:()=>rows,
       async settlement(id,block) {
         assert.equal(block,8n);
+        started++;
+        await Promise.resolve();
+        assert.equal(started,rows.length);
         if (id==='group') return {state:2,requestId:'0',next:{}};
         if (id==='single:pool') return {state:3,requestId:'5',reason:'Waiting for VRF'};
         return {state:5,requestId:'9'};

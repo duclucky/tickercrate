@@ -52,8 +52,17 @@ export function openSettlementJournal(path) {
 
 async function* settlementSteps(chain,blockNumber) {
   await chain.refreshCatalog();
-  for (const {id} of await chain.list()) {
-    yield {campaign:id,...await chain.settlement(id,blockNumber)};
+  const campaigns=await chain.list();
+  const batchSize=8;
+  for (let offset=0;offset<campaigns.length;offset+=batchSize) {
+    const batch=campaigns.slice(offset,offset+batchSize);
+    const results=await Promise.allSettled(batch.map(async ({id})=>({
+      campaign:id,...await chain.settlement(id,blockNumber),
+    })));
+    for (const result of results) {
+      if (result.status==='rejected') throw result.reason;
+      yield result.value;
+    }
   }
 }
 
