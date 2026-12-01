@@ -68,11 +68,30 @@ with sync_playwright() as playwright:
     expect(page.locator("#status")).to_contain_text("Campaign funded and open", timeout=25_000)
     assert page.url != first
     active = buyer
+
+    def expanded_catalog(route):
+        response = route.fetch()
+        catalog = response.json()
+        catalog["rounds"].extend({"id": f"0x{i:040x}", "title": f"TickerCrate QA fixture · {i}"}
+                                 for i in range(1, 21))
+        route.fulfill(response=response, json=catalog)
+
+    page.route("**/api/rounds", expanded_catalog)
+    page.goto(origin + "/")
+    rounds_picker = page.get_by_role("combobox", name="Round", exact=True)
+    expect(rounds_picker.locator('optgroup[label="QA test rounds"] option')).to_have_count(20)
+    assert rounds_picker.evaluate("select => select.getBoundingClientRect().height <= 48")
+    for width in (320, 390, 1366):
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(rounds_picker).to_be_in_viewport(ratio=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.unroute("**/api/rounds", expanded_catalog)
+
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(origin + "/?series=" + series)
-    expect(page.locator("#rounds button")).to_have_count(2)
+    expect(rounds_picker.locator("option")).to_have_count(2)
     expect(page.get_by_role("button", name="Commit 1.25 USDC")).to_be_visible()
-    page.get_by_role("button", name="Browser Series <test> \u00b7 1").click()
+    rounds_picker.select_option(label="Browser Series <test> \u00b7 1")
     commit = page.get_by_role("button", name="Commit 1 USDC", exact=True)
     expect(commit).to_be_visible()
     outage = "**/api/round?*"

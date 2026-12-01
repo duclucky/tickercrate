@@ -52,7 +52,7 @@ small, .muted, .dim { color: var(--muted); }
 .mark::after { left: 11px; top: 6px; background: var(--accent); }
 .head nav, .segmented, #inventory-filters { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
 .head nav { padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: #111d30; }
-.head nav :is(button,.single-mode-link), .segmented button,#inventory-filters button,#rounds button {
+.head nav :is(button,.single-mode-link), .segmented button,#inventory-filters button {
   padding: 7px 13px; min-height: 38px; display: inline-flex; justify-content: center; align-items: center;
   border: 1px solid transparent; border-radius: 8px; color: var(--muted); background: transparent; text-decoration: none;
   white-space: nowrap; font-size: .84rem; font-weight: 660;
@@ -80,10 +80,10 @@ main.shell { padding-block: 22px 0; }
 .hero-copy h1, .introduction h1 { font-size: clamp(2.05rem,4.6vw,4.45rem); letter-spacing: -.066em; font-weight: 770; line-height: .98; text-wrap: balance; }
 .hero-copy p { max-width: 33ch; margin-top: 13px; color: #c5d2e8; font-size: clamp(.94rem,1.3vw,1.075rem); }
 .market-selection { display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-#rounds,.round-utilities { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-#rounds button { background: var(--paper); border-color: var(--line); overflow-wrap: anywhere; white-space: normal; }
-#rounds button:hover { color: var(--ink); border-color: #627696; }
-#rounds button[aria-pressed=true] { color: var(--accent); border-color: #6f8546; background: #22302b; }
+.round-utilities { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.round-picker { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 9px;
+  width: min(100%,31rem); color: var(--muted); font-size: .84rem; font-weight: 660; }
+#rounds { min-height: 44px; padding-inline-end: 16px; text-overflow: ellipsis; }
 
 .panel,.purchase-panel { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; padding: clamp(13px,1.5vw,21px); }
 .market-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(305px,326px); grid-template-areas: "inventory controls" "inventory odds"; grid-template-rows: auto 1fr; gap: 16px; align-items: start; }
@@ -659,11 +659,7 @@ dialog[open]:not(.lot-inspector) { animation: reveal-details .17s var(--ease) ba
   .market-heading { min-height: 0; padding: 16px; margin-bottom: 10px; background-position: 57% center; background-image: linear-gradient(90deg,#07101f 0%,#07101fe8 37%,#07101f14 100%),url("/market-pack-studio.webp"); }
   .hero-copy h1 { font-size: clamp(1.4rem,6vw,2rem); }
   .hero-copy p { margin-top: 6px; font-size: .84rem; }
-  .market-selection { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
-  #rounds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 3px; }
-  #rounds button { flex: none; min-height: 42px; white-space: nowrap; }
-  .round-utilities { justify-content: flex-end; }
-  #round-notice:not([hidden]) { max-width: 12ch; }
+  .market-selection { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
   .market-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "inventory" "controls" "odds"; }
   .shelf-stack { --shelf-columns: 2; }
   #inventory-results[data-size="0"] .shelf-stack { --shelf-columns: 3; }

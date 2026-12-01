@@ -222,14 +222,15 @@ function lotDetails(lot,inspector=false) {
       :'If drawn, keep the assets or take the bid.')+'</p>';
 }
 
-let roundTabsKey;
+let roundOptionsKey;
 function render() {
   const d=state.data;
   if (!d) return;
   $('balance').textContent=state.testnet&&!d.hasWallet?'Wallet disconnected':quantity(d.balance)+' available · '+d.address.slice(0,6)+'…'+d.address.slice(-4);
   if (state.testnet) $('connect').textContent=state.account?state.account.slice(0,6)+'…'+state.account.slice(-4):'Connect wallet';
   const visibleRounds=seriesView?state.rounds.filter(round=>round.series===seriesView):state.rounds;
-  const tabsKey=JSON.stringify([visibleRounds,state.id]);
+  const optionsKey=JSON.stringify(visibleRounds.map(({id,title})=>[id,title]));
+  const ledgerOptionsKey=JSON.stringify([state.rounds,state.id]);
   $('series-link').hidden=!d.series;
   $('round-notice').hidden=!noticeKey||!d.committed||!state.account||!d.commitTerms||d.state===6;
   if (!$('round-notice').hidden) {
@@ -239,23 +240,23 @@ function render() {
     } catch { $('round-notice').hidden=true; }
   }
   if (d.series) $('series-link').href='/?series='+encodeURIComponent(d.series);
-  if (tabsKey!==roundTabsKey) {
-    const rounds=$('rounds');
-    rounds.replaceChildren(...visibleRounds.map(round=>{
-      const el=document.createElement('button');
-      el.textContent=round.title;
-      el.type='button';
-      el.setAttribute('aria-pressed',String(round.id===state.id));
-      el.disabled=state.busy;
-      el.addEventListener('click',()=>selectRound(round.id));
-      return el;
-    }));
-    const active=rounds.querySelector('[aria-pressed=true]');
-    if (active&&rounds.scrollWidth>rounds.clientWidth) {
-      rounds.scrollLeft+=Math.max(0,active.getBoundingClientRect().right-rounds.getBoundingClientRect().right);
+  const rounds=$('rounds');
+  if (optionsKey!==roundOptionsKey) {
+    const qa=document.createElement('optgroup');
+    qa.label='QA test rounds';
+    const ordinary=[];
+    for (const {id,title} of visibleRounds) {
+      const option=new Option(title,id);
+      if (title.startsWith('TickerCrate QA ')) qa.append(option);
+      else ordinary.push(option);
     }
-    roundTabsKey=tabsKey;
+    rounds.replaceChildren(...ordinary);
+    if (qa.childElementCount) rounds.append(qa);
+    roundOptionsKey=optionsKey;
   }
+  if (rounds.value!==state.id) rounds.value=state.id;
+  rounds.parentElement.hidden=!visibleRounds.length;
+  rounds.disabled=state.busy;
   const currentWallet=state.testnet?d.hasWallet&&d.address.toLowerCase()===state.account?.toLowerCase():d.buyer===state.buyer;
   const currentRound=d.id===state.id;
   const assigned=currentWallet&&currentRound&&d.assignment?'<div class="assignment"><p class="dim">Lot '+
@@ -305,14 +306,14 @@ function render() {
     (Number(d.ledger.free)>0&&(!state.testnet||d.isSponsor)?'<button type="button" class="secondary" data-action="withdraw">Withdraw available USDC</button>':'')+
     (state.testnet&&d.hasWallet&&d.status==='Expired'?'<button type="button" class="secondary" data-action="cancel">Finalize expired round</button>':'')+'</div>'+
     '<p class="mono" id="ledger-block"></p>');
-  if (ledgerChanged||$('ledger-select').dataset.rounds!==tabsKey) {
+  if (ledgerChanged||$('ledger-select').dataset.rounds!==ledgerOptionsKey) {
     const selector=document.createElement('select');
     selector.setAttribute('aria-label','Campaign ledger');
     for (const round of state.rounds) selector.add(new Option(round.title,round.id,undefined,round.id===state.id));
     selector.addEventListener('change',()=>selectRound(selector.value));
     selector.disabled=state.busy;
     $('ledger-select').replaceChildren(selector);
-    $('ledger-select').dataset.rounds=tabsKey;
+    $('ledger-select').dataset.rounds=ledgerOptionsKey;
   }
   $('ledger-block').textContent='Contract '+d.contract+' · Block '+d.block;
   if (state.busy) for (const button of document.querySelectorAll('[data-action]')) button.disabled=true;
@@ -367,7 +368,7 @@ function toggleBusy(busy) {
   $('wallet').disabled=busy;
   $('connect').disabled=busy;
   $('connect-sponsor').disabled=busy;
-  for (const el of document.querySelectorAll('[data-action], #rounds button, #ledger select, #draft input, #use-draft-terms')) el.disabled=busy;
+  for (const el of document.querySelectorAll('[data-action], #rounds, #ledger select, #draft input, #use-draft-terms')) el.disabled=busy;
   syncTradeControls();
   listingEditor?.setBusy(busy);
 }
@@ -795,6 +796,7 @@ document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
   if (action) perform(action);
 });
+$('rounds').addEventListener('change',event=>selectRound(event.currentTarget.value));
 try {
   const latest=await api('/api/rounds');
   api('/api/singles').then(({enabled})=>{$('single-mode-link').hidden=!enabled;}).catch(()=>{});
